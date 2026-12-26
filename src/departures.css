@@ -1,0 +1,131 @@
+#menu:has(#start:not(.hide)){background:linear-gradient(90deg,#0b1419c9,transparent 80%)}
+#menu #start{width:min(474px,100%);margin: auto clamp(0px,3vw,60px);padding:22px 24px;background:#101b20f7;box-shadow:0 18px 56px #0005;border:1px solid #ffffff24;border-radius:18px;font-size:14px}
+#start header,#calling li{display:flex;align-items:center;justify-content:space-between}
+#start header{margin-bottom:16px;font-size:18px;letter-spacing:-.5px}
+#start header strong:before{content:'';display:inline-block;width:18px;height:15px;margin-right:10px;background:linear-gradient(#ff974e 0 24%,transparent 24% 39%,#ff974e 39% 63%,transparent 63% 78%,#ff974e 78%);transform:skew(-20deg)}
+#start button{border-radius:7px;font-size:13px;background:#1c2a31;border-color:#34434a;padding:8px 6px}
+#start button:hover{background:#33444c}
+#start #atlasOpen{padding:7px 11px}
+#start .lab{font-size:11px;font-weight:650;color:#b2c4cb;letter-spacing:1.3px;text-transform:uppercase}
+#start .opt{margin:6px 0 10px;gap:8px}
+#start .seg button[aria-pressed=true]{color:white;background:#384b53;border-color:#8cabb6}
+#start #areas{border-bottom:1px solid #33434a}
+#start #areas button{border:0;border-bottom:2px solid transparent;border-radius:0;background:none;color:#b6c6cd;font-weight:600}
+#start #areas [aria-pressed=true]{border-color:#ffa267;color:white}
+#start #oLine button{display:flex;align-items:center;gap:9px;text-align:left;padding:7px;font-weight:550}
+#start #oLine button:before{content:attr(data-code);color:#101b20;background:var(--badge);border-radius:4px;font:800 12px/23px system-ui;text-align:center;min-width:31px}
+#start #oLine [aria-pressed=true]{border-color:var(--badge);background:color-mix(in srgb,var(--badge) 16%,#101b20)}
+#trip{padding:5px 0}
+#start #title{font-size:25px;letter-spacing:-.8px;margin:0 0 5px}
+#stats{cursor:pointer;color:#ffe0c7;font-weight:550;white-space:pre-wrap}
+#calling{list-style:none;padding:0 0 0 12px;max-height:125px;overflow:auto;border-left:2px solid #79ac87}
+#calling li{padding:4px 10px 4px 0}
+#calling span{color:#acbfbf}
+#start #routeInfo{font-size:12px;margin:6px 0 0;color:#bac8cd;line-height:1.35}
+#start .conditions{border-top:1px solid #34434a;padding-top:4px}
+#start .conditions .opt{grid-template-columns:102px 1fr;align-items:center;margin:6px 0}
+#start .conditions button{padding:6px 3px}
+#start #go,#start #cont{width:100%;padding:12px;font-size:16px;margin-top:9px}
+#start #go{background:#ffa267;color:#23160d;border:none}
+#start #go:hover{background:#ffb787}
+#start #go:enabled:after{content:'  →'}
+#start .fine{font-size:10.5px;margin:12px 0 0!important;line-height:1.35}
+@media(max-height:750px),(max-width:560px){
+#menu #start{padding:14px 16px;margin:auto 0;border-radius:0}
+#start header{margin-bottom:8px}
+#start #oLine button{padding:4px;font-size:12px;gap:6px}
+#start .opt{margin:4px 0;gap:5px}
+#start .conditions .opt{grid-template-columns:87px 1fr}
+#start .lab{letter-spacing:.3px}
+#start .fine{margin-top:6px!important}
+}
+/* A second column puts driving controls beside the line choices on short screens. */
+@media(max-height:620px) and (min-width:568px){
+ #menu #start:not(.hide){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto auto auto auto auto 1fr;align-content:start;column-gap:20px;width:min(920px,100%);padding:12px 16px;margin:auto}
+ #start>header{grid-area:1/1;align-self:start;font-size:16px}
+ #start>.lab{display:none}
+ #start>.opt:has(#areas){grid-area:2/1/6;align-self:start}
+ #start>#trip{grid-area:1/2;padding:0}
+ #start>.opt:has(#oDir){grid-area:2/2}
+ #start>.conditions{grid-area:3/2}
+ #start>#go{grid-area:4/2}
+ #start>#cont{grid-area:5/2}
+ #start>.fine{grid-area:6/1/7/3}
+ #start #title{font-size:21px}
+ #start #go,#start #cont{margin-top:4px;padding:9px}
+}
+@media(max-height:620px) and (max-width:660px){
+ #menu #start{padding:10px;column-gap:12px}
+ #start #areas button,#start #oDir button{font-size:12px;padding:7px 2px}
+ #start #oLine button{gap:4px;padding:4px 3px}
+ #start .conditions .opt{grid-template-columns:77px 1fr}
+ #start header{font-size:15px}
+ #start #atlasOpen{padding:6px}
+ #start #title{font-size:21px;margin-bottom:3px}
+}
+@media(max-height:620px) and (min-width:568px){
+ #menu #start:has(#metroOptions:not([hidden])){grid-template-rows:repeat(10,auto)}
+ #start:has(#metroOptions:not([hidden]))>header{grid-row:1/3}
+ #start:has(#metroOptions:not([hidden]))>.opt:has(#areas){grid-row:3/5}
+ #start:has(#metroOptions:not([hidden]))>.fine{grid-row:10}
+ #start #metroOptions:not([hidden]){display:contents}
+ #start #metroOptions>*{grid-column:2}
+ #start #metroOptions h1{grid-area:5/1;margin:0;font-size:23px}
+ #start #metroOptions details{grid-area:6/1}
+ #start #metroOptions p:first-of-type{grid-area:7/1/10;margin:5px 0}
+ #start #metroOptions .seg{margin:4px 0 8px}
+ #start #metroOptions p:last-of-type{margin:5px 0 0}
+ #start #metroOptions #metroStart{padding:9px}
+ #start #cont{font-size:13px}
+}
+@media(max-height:680px) and (max-width:567px){
+ #start>.lab{display:none}
+ #start header{margin-bottom:4px}
+ #start #go,#start #cont{margin-top:5px;padding:8px 5px}
+ #start #cont{font-size:13px}
+ #start #routeInfo{margin:3px 0 0}
+ #start .conditions .opt{margin:4px 0}
+}
+@media(max-height:365px) and (min-width:568px){
+ #start .conditions .opt{margin:4px 0}
+ #start .conditions button{padding:5px 2px}
+ #start #routeInfo{margin-top:2px}
+ #start #go,#start #cont{padding:7px 3px;margin-top:3px}
+ #start #oDir button{padding:5px 3px}
+ #start #title{font-size:19px;margin-bottom:2px}
+ #start #metroOptions .seg{margin:3px 0 5px}
+}
+@media(max-height:620px){
+ #start #metroOptions ol{max-height:min(160px,32dvh);overflow:auto}
+}
+/* Keep both start and resume visible with the full detailed network. */
+@media (min-height:621px) and (max-height:830px) {
+ #menu #start:has(#metroOptions[hidden]){padding:13px 16px}
+ #start:has(#metroOptions[hidden]) header{margin-bottom:7px}
+ #start:has(#metroOptions[hidden]) .opt{margin:4px 0;gap:5px}
+ #start #oLine button{padding:4px 6px;gap:6px}
+ #start:has(#metroOptions[hidden]) #go{padding:10px;margin-top:7px}
+ #start:has(#metroOptions[hidden]) #cont{padding:8px;font-size:13px;margin-top:5px}
+}
+@media (min-height:621px) and (max-height:690px) {
+ #start:has(#metroOptions[hidden])>.lab{display:none}
+ #start:has(#metroOptions[hidden]) #title{font-size:21px;margin-bottom:2px}
+ #start:has(#metroOptions[hidden]) .conditions button{padding:5px}
+ #start:has(#metroOptions[hidden]) #routeInfo{margin-top:2px}
+}
+@media (max-height:620px) and (max-width:567px) {
+ #start:has(#metroOptions[hidden]) #cont{font-size:12px;padding:6px 2px}
+ #start:has(#metroOptions[hidden]) .conditions button{padding:4px 2px}
+ #start:has(#metroOptions[hidden]) #oLine button{padding-block:2px}
+ #start:has(#metroOptions[hidden]) #oDir button{font-size:11px;line-height:1.2}
+ #start:has(#metroOptions[hidden]) #title{margin:0}
+}
+@media (max-height:365px) and (min-width:568px) {
+ #start:has(#metroOptions[hidden]) #cont{font-size:12px;padding:5px 3px}
+ #start:has(#metroOptions[hidden]) #oLine button{padding-block:2px}
+}
+@media (max-height:365px) and (min-width:568px) {
+ #menu #start:has(#metroOptions[hidden]){padding-block:5px}
+ #start:has(#metroOptions[hidden]) #oDir button{padding-block:3px}
+ #start:has(#metroOptions[hidden]) .conditions .opt{margin-block:2px}
+}

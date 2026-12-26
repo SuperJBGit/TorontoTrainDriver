@@ -1,0 +1,14 @@
+// Rain and snow: particles are wrapped around the camera on the GPU, so they cost one draw call and stay put in the world as the train moves
+import * as THREE from 'three';import{rnd}from'./util.js';import{U}from'./materials.js';
+export const WX=[{name:'Clear',fog:1,sun:1,hemi:1},{name:'Rain',fog:3.6,sun:.22,hemi:.95,a:[0x7d8b97,0x565c6b,0x090c11],b:[0xaab4bb,0x918a8a,0x1c222c]},{name:'Snow',fog:5.2,sun:.3,hemi:1.05,a:[0xa3adb7,0x707585,0x10141b],b:[0xc9d0d6,0xaaa5a8,0x2a313c]}];
+export class Weather{
+  constructor(scene){const N=5200,B=this.B=new THREE.Vector3(56,30,56),r=rnd(77),p=new Float32Array(N*3),e=new Float32Array(N),P=new Float32Array(N*3),q=new Float32Array(N);
+    for(let i=0;i<N;i++){const k=i>>1;if(!(i&1)){p[i*3]=r()*B.x;p[i*3+1]=r()*B.y;p[i*3+2]=r()*B.z}else{p[i*3]=p[k*6];p[i*3+1]=p[k*6+1];p[i*3+2]=p[k*6+2];e[i]=1}P[i*3]=r()*B.x;P[i*3+1]=r()*B.y;P[i*3+2]=r()*B.z;q[i]=r()}
+    const u=this.u={C:{value:new THREE.Vector3()},T:{value:0},B:{value:B},V:{value:new THREE.Vector3()},L:{value:1},cab:{value:0},px:{value:900}},head=`uniform vec3 C,B,V;uniform float T,cab,px;varying float a;vec3 wrap(vec3 b,vec3 v){vec3 q=mod(b+v*T-C,B)-B*.5;return q;}`;
+    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(p,3));g.setAttribute('e',new THREE.BufferAttribute(e,1));
+    this.rain=new THREE.LineSegments(g,new THREE.ShaderMaterial({uniforms:u,transparent:true,depthWrite:false,vertexShader:`attribute float e;${head}void main(){vec3 f=vec3(1.2,-11.,.6),q=wrap(position,f);float d=length(q);a=smoothstep(cab>0.?2.3:.6,cab>0.?4.:2.,d)*(1.-smoothstep(16.,28.,d))*.34;gl_Position=projectionMatrix*viewMatrix*vec4(q+C+(f-V)*.028*e,1.);}`,fragmentShader:'varying float a;uniform float L;void main(){gl_FragColor=vec4(vec3(.80,.86,.92)*L,a);}'}));
+    const s=new THREE.BufferGeometry();s.setAttribute('position',new THREE.BufferAttribute(P,3));s.setAttribute('q',new THREE.BufferAttribute(q,1));
+    this.snow=new THREE.Points(s,new THREE.ShaderMaterial({uniforms:u,transparent:true,depthWrite:false,vertexShader:`attribute float q;${head}void main(){vec3 f=vec3(.9,-1.5-q*.8,.5),w=wrap(position+vec3(sin(T*1.3+q*40.),0.,cos(T*1.1+q*70.))*.35,f);float d=length(w);a=smoothstep(cab>0.?2.3:.6,cab>0.?4.:2.,d)*(1.-smoothstep(18.,28.,d))*.9;gl_Position=projectionMatrix*viewMatrix*vec4(w+C,1.);gl_PointSize=clamp(px*(.022+.022*q)/gl_Position.w,1.2,14.);}`,fragmentShader:'varying float a;uniform float L;void main(){float r=length(gl_PointCoord-.5);gl_FragColor=vec4(vec3(.95,.97,1.)*L,a*smoothstep(.5,.2,r));}'}));
+    for(const o of[this.rain,this.snow]){o.frustumCulled=false;o.visible=false;o.renderOrder=5;scene.add(o)}}
+  update(kind,cam,dt,vel,inCab,hidden,light,h){this.u.T.value=(this.u.T.value+dt)%2000;this.u.C.value.copy(cam.position);this.u.V.value.copy(vel);this.u.cab.value=inCab?1:0;this.u.L.value=light;this.u.px.value=h;this.rain.visible=kind===1&&!hidden;this.snow.visible=kind===2&&!hidden}
+}

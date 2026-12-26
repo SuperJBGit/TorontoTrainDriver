@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+
+<html lang="en"><head><link rel="icon" href="data:,"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Toronto Train Driver</title><meta name="claude:search" content="A 3D train driving simulator of Toronto: UP Express to Pearson, every GO train line (Lakeshore West to Hamilton and Niagara Falls, Lakeshore East, Stouffville, Kitchener, Milton, Barrie, Richmond Hill) and rapid transit lines. You drive with power and brake notches, signals, speed limits, doors and a timetable, in clear weather, rain or snow, by day, evening or night. Real track layout and building shapes from open map data. Also known as a train sim or railway simulator game.">
+
+<style>
+
+:root{--ink:#f2f1ea;--dim:#b4b8b3;--bg:rgba(20,24,24,.82);--line:rgba(255,255,255,.14);--olive:#b3b23c;--orange:#e07b39;--red:#e5533d;--green:#58c06a;--yel:#f0c541}
+
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#1a1f20;color:var(--ink);font:15px/1.4 "Segoe UI",system-ui,sans-serif}
+
+canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+
+.hud{position:fixed;background:var(--bg);border-radius:6px;font-variant-numeric:tabular-nums}
+
+#dash{left:50%;bottom:16px;transform:translateX(-50%);display:flex;align-items:stretch;max-width:calc(100vw - 24px)}
+
+#dash>div{padding:10px 18px;border-left:1px solid var(--line);min-width:96px}#dash>div:first-child{border:0}
+
+.big{font-size:42px;line-height:1;font-weight:600}.lab{font-size:12px;color:var(--dim)}.mid{font-size:24px;line-height:1.25;font-weight:600}
+
+#dash .mid,#dash .lab{white-space:nowrap}
+
+#spd.over{color:var(--red)}
+
+#sig{width:20px;height:20px;border-radius:50%;display:inline-block;vertical-align:-3px;margin-right:8px}
+
+#handle{position:relative;width:26px;height:74px;background:#0d1112;border-radius:4px;cursor:ns-resize;touch-action:none}#handle i{position:absolute;left:0;right:0;top:50%;height:2px;background:#667}
+
+#handle b{position:absolute;left:2px;right:2px;height:0;top:50%}#handle u{position:absolute;left:-4px;right:-4px;height:7px;border-radius:3px;background:#fff;top:calc(50% - 3px)}
+
+#route{left:16px;top:16px;padding:12px 16px;width:264px}#route ol{list-style:none;margin:0;padding:0}#route li{display:flex;justify-content:space-between;gap:12px;padding:4px 0 4px 20px;position:relative;color:var(--dim)}
+
+#route li:before{content:"";position:absolute;left:2px;top:10px;width:9px;height:9px;border-radius:50%;border:2px solid var(--olive);background:#1a1f20;z-index:1}#route li:after{content:"";position:absolute;left:7px;top:14px;bottom:-14px;width:3px;background:var(--olive);opacity:.6}#route li:last-child:after{display:none}
+
+#route li.cur{color:var(--ink);font-weight:600}#route li.done:before{background:var(--olive)}
+
+#clock{display:flex;justify-content:space-between;border-top:1px solid var(--line);margin-top:8px;padding-top:8px}
+
+#msg{left:50%;top:20px;transform:translateX(-50%);padding:9px 18px;font-size:17px;opacity:0;transition:opacity .25s;text-align:center;max-width:min(560px,60vw)}#msg.on{opacity:1}#msg.warn{color:var(--yel)}#msg.bad{color:#ff8d78}#msg.good{color:#a9e0a0}
+
+#keys{right:16px;top:16px;padding:12px 16px;font-size:13px}#keys div{display:flex;gap:12px;justify-content:space-between}#keys kbd{font:600 12px "Segoe UI",sans-serif;color:var(--ink)}#keys span{color:var(--dim)}
+
+#btns{right:16px;bottom:16px;display:none;gap:6px;padding:8px}#btns button{min-width:52px;min-height:48px}
+
+@media(pointer:coarse){#btns{display:grid;grid-template-columns:1fr 1fr 1fr;grid-auto-flow:row dense;bottom:128px}#btns .drive{grid-column:3;background:#3b4a45;font-weight:600}#keys{display:none}}
+
+button,select{font:inherit;color:var(--ink);background:#2d3535;border:1px solid var(--line);border-radius:5px;padding:9px 14px;cursor:pointer}button:hover{background:#3a4444}button:focus-visible,select:focus-visible{outline:2px solid var(--olive);outline-offset:2px}
+
+#menu{position:fixed;inset:0;display:flex;align-items:center;background:linear-gradient(90deg,rgba(18,22,22,.93) 0,rgba(18,22,22,.80) 460px,rgba(18,22,22,0) 860px);overflow:auto}
+
+#menu section{margin-block:auto;width:min(460px,100vw);padding:32px 40px}#menu h1{font-size:40px;line-height:1.08;margin:0 0 10px;font-weight:650;text-wrap:balance}#menu p{margin:0 0 20px;color:#d3d5cf}
+
+.opt{display:grid;gap:4px;margin-bottom:14px}.seg{display:flex;gap:6px}.seg.wrap{display:grid;grid-template-columns:1fr 1fr}.seg button{flex:1;padding:9px 6px}.seg button[aria-pressed=true]{background:var(--olive);color:#17190a;border-color:var(--olive);font-weight:600}
+
+#go{background:var(--orange);border-color:var(--orange);color:#1c0d03;font-weight:700;font-size:18px;padding:12px 26px;margin-top:6px}#go:hover{background:#f08d4b}#go:disabled{opacity:.6;cursor:wait}
+
+.fine{font-size:12px;color:var(--dim)!important;margin-top:22px!important}.fine a{color:inherit}
+
+#res table{width:100%;border-collapse:collapse;margin-bottom:16px}#res td{padding:5px 0;border-bottom:1px solid var(--line)}#res td+td{text-align:right}#res table{font-variant-numeric:tabular-nums}.stars{color:var(--yel);letter-spacing:2px;font-size:14px}.stars s{color:#4a5151;text-decoration:none}.fit{position:relative;height:10px;width:190px;margin:5px 0 2px auto}.fit i,.fit b,.fit u{position:absolute;display:block}.fit i{top:7px;height:3px;background:#8b918c}.fit b{top:0;height:6px;background:var(--olive);border-radius:2px}.fit u{top:-2px;height:14px;width:2px;background:var(--orange)}#res{max-height:92vh;overflow:auto}.lab.bad{color:var(--red)}
+
+button,#map{-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}/* no blue flash over the map at every tap */
+#map{left:16px;bottom:16px;width:268px;height:206px;padding:0;border:1px solid var(--line);overflow:hidden}#map canvas{width:100%;height:100%;display:block}#map span{position:absolute;left:10px;bottom:7px;font-size:12px;color:var(--ink)}
+
+@media(max-width:1290px){#map{bottom:132px;width:230px;height:176px}}@media(max-height:620px){#map{height:150px;width:210px}}
+
+.hide{display:none!important}
+
+@media(max-width:820px){#map{left:auto;right:12px;top:12px;bottom:auto;width:138px;height:138px}#route{width:200px;font-size:13px}#keys{display:none}#dash>div{padding:8px 10px;min-width:64px}.big{font-size:30px}.mid{font-size:17px}#menu section{padding:24px}#msg{top:auto;bottom:128px;max-width:90vw}}
+
+#route{display:flex;flex-direction:column;max-height:calc(100dvh - 250px)}
+#stops{min-height:0;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#70817b transparent}
+#stops li{padding-right:5px}#stops li span:last-child{white-space:nowrap}
+#clock{flex-shrink:0}
+@media(max-width:1290px){#route{max-height:calc(100dvh - 334px)}}
+@media(max-width:820px){#route{max-height:calc(100dvh - 175px)}}
+@media(max-height:460px) and (min-width:521px){#map{left:auto;right:16px;top:12px;bottom:auto;width:120px;height:72px}#btns{bottom:112px}#btns button{min-height:44px}#route{width:200px;font-size:13px;max-height:calc(100dvh - 130px)}#msg{top:12px;bottom:auto;max-width:calc(100vw - 390px);font-size:14px}#dash>div{padding:6px 14px}}
+#start:has(#metroOptions:not([hidden]))>:is(#trip,.conditions,#go,#cont,.opt:not(:has(#areas))),#start:has(#metroOptions:not([hidden])) #oLine{display:none}
+#start:has(#metroOptions:not([hidden])) #areas button:not(#subwayLines){color:#b6c6cd;border-color:transparent}
+#start #areas #subwayLines[aria-pressed=true]{border-color:#ee65dc;color:white}
+#start #areas button{white-space:nowrap;flex:auto}
+body #menu:has(#start #metroOptions:not([hidden])){background:linear-gradient(90deg,#081016a6,transparent 85%),var(--station-image,none) center/cover no-repeat,#1a1f20}
+#metroOptions h1{font-size:30px;margin:13px 0 6px}
+#metroOptions h1 b{display:inline-grid;place-items:center;background:#b300b3;width:34px;height:34px;border-radius:50%;font-size:23px}
+#metroOptions summary{cursor:pointer;color:#ffd1f4}
+#metroOptions li{display:flex;justify-content:space-between}
+#metroOptions ol{padding:0 4px;margin:8px 0;font-size:13px}
+#metroOptions p{margin:9px 0;color:#bacbd2;font-size:13px}
+#metroOptions .seg{display:flex;gap:4px;margin:8px 0 14px}
+#metroOptions button{flex:1}
+#metroOptions #metroStart{background:#ffa267;color:#131c20;width:100%;font-weight:bold;font-size:17px;padding:11px}
+#metroOptions #metroResume{width:100%;margin:6px 0}
+#metroOptions button[hidden]{display:none}
+#metroHost{position:fixed;inset:0;z-index:1000}
+@media(max-width:420px){#start #areas button{font-size:11px;padding-inline:2px}}
+@media(max-width:520px){#dash{width:calc(100vw - 16px);max-width:none;bottom:8px;display:grid;grid-template-columns:1fr 1fr 1fr}#dash>div{min-width:0!important;padding:6px 10px;overflow:hidden}#dash>div:nth-child(n+4){border-top:1px solid var(--line)}#dash>div:nth-child(4){grid-column:span 2;border-left:0}#nxt,#nxd,#hn,#limn{overflow:hidden;text-overflow:ellipsis}
+#route{left:8px;top:8px;width:calc(100vw - 162px);max-height:138px;padding:8px 10px}#map{right:8px;top:8px}#msg{bottom:166px;width:max-content;font-size:15px}}
+@media(pointer:coarse) and (max-width:520px){#btns{left:8px;right:8px;bottom:164px;grid-template-columns:repeat(6,1fr);gap:5px;padding:6px}#btns button{min-width:0;padding:4px 0;font-size:13px}#btns .drive{grid-column:span 2;order:1;min-height:54px;font-size:16px}#msg{bottom:290px}}@media(pointer:coarse) and (min-width:521px) and (max-width:820px) and (min-height:461px){#msg{bottom:306px}}
+#nextSignal[hidden],#goSignalSetting[hidden]{display:none!important}
+#goSignalSetting{display:flex;align-items:center;gap:10px;margin:16px 0}#goSignals{width:18px;height:18px;accent-color:#7cc447}
+</style><style>/* GO and UP only: src/subway/hud.js copies the first style block */
+/* Share the available width even with a long station name or signal indication. */
+@media(pointer:coarse) and (min-width:521px) and (max-width:932px){
+  #dash{display:grid;width:calc(100vw - 24px);grid-template-columns:0.8fr 1fr 1.15fr 1.55fr 1fr}
+  #dash>div{min-width:0!important;padding:6px;overflow:hidden}
+  #dash>div:last-child{gap:6px!important}
+  #dash .lab,#dash #nxt,#dash #hn{white-space:normal;line-height:1.2;overflow-wrap:anywhere}
+  #dash .mid{font-size:clamp(14px,2.4vw,18px)}
+  #dash .big{font-size:29px}
+  #sig{width:14px;height:14px;margin-right:5px;vertical-align:-1px}
+  #handle{flex-shrink:0}
+}
+/* On short touch screens put the map in the gap between stops and controls. */
+@media(pointer:coarse) and (min-width:521px) and (max-width:820px) and (max-height:460px){
+  #ui{--stops:min(200px, calc(100vw - 354px));--controls:186px}
+  #btns{width:var(--controls)}#btns button{padding-inline:2px;font-size:14px}
+  #route{width:var(--stops)}
+  #map,#ui #msg{left:calc(24px + var(--stops));max-width:calc(100vw - var(--stops) - var(--controls) - 48px)}
+  #ui #msg{top:auto;bottom:114px;transform:none;padding:4px 6px;font-size:13px}
+}
+@media(pointer:coarse) and (min-width:521px) and (max-width:820px) and (min-height:461px){
+  #map{max-height:calc(100dvh - 362px)}
+  #ui #msg{left:224px;right:12px;max-width:none;transform:none;padding:5px;font-size:14px}
+}
+/* Expand below the stop list on tall phones, above the two rows of buttons. */
+@media(pointer:coarse) and (max-width:520px) and (min-height:568px){
+  #map.full~#msg{top:8px;bottom:auto;right:8px;left:auto;transform:none;max-width:138px;padding:8px}
+  #map.full{top:154px;min-width:min(390px, calc(100vw - 16px));max-height:calc(100dvh - 450px)}
+}
+@media(pointer:coarse) and (max-width:520px){#map:not(.full){max-width:138px}}
+@media(pointer:coarse) and (max-width:520px) and (max-height:567px){
+  #map{max-width:138px;max-height:min(138px, calc(100dvh - 300px))}
+}
+@media(pointer:coarse) and (max-width:520px) and (max-height:440px){
+  #ui #btns{bottom:116px}#ui #btns button{min-height:44px}
+  #dash>div{padding:3px 6px}#handle{height:44px}.big{font-size:23px}
+  #map,#route{max-height:min(138px, calc(100dvh - 236px))}
+  #clock{margin-top:3px;padding-top:3px}
+}
+@media(pointer:coarse){#msg{pointer-events:none}#map{min-height:44px}#stops li span:first-child{min-width:0;overflow-wrap:anywhere}}
+</style>
+<link rel="stylesheet" href="/src/departures.css"></head><body><canvas id="c"></canvas>
+
+<div id="ui" class="hide">
+
+<div id="route" class="hud"><ol id="stops"></ol><div id="clock"><span id="time"></span><span id="score"></span></div></div>
+
+<button id="map" class="hud" title="Change the map (M)" aria-label="Minimap. Press to change the view"><canvas></canvas><span></span></button>
+
+<div id="msg" class="hud" role="status"></div>
+
+<div id="keys" class="hud"><div><kbd>W / S</kbd><span>power / brake</span></div><div><kbd>X</kbd><span>coast</span></div><div><kbd>Backspace</kbd><span>emergency</span></div><div><kbd>D</kbd><span>doors</span></div><div><kbd>Space / B</kbd><span>horn / bell</span></div><div><kbd>C</kbd><span>camera, drag to look</span></div><div><kbd>M</kbd><span>map: near, line, off</span></div><div><kbd>T</kbd><span>time ×1 ×2 ×4</span></div><div><kbd>A</kbd><span>autopilot</span></div><div><kbd>Esc / H</kbd><span>pause / hide this</span></div></div>
+
+<div id="dash" class="hud"><div><div class="big" id="spd">0</div><div class="lab">mph<span id="kmh"></span></div></div><div><div class="mid" id="lim"></div><div class="lab" id="limn">limit</div></div><div id="nextSignal"><div class="mid"><i id="sig"></i><span id="sigd"></span></div><div class="lab" id="sign">next signal</div></div><div style="min-width:170px"><div class="mid" id="nxt"></div><div class="lab" id="nxd"></div></div><div style="display:flex;gap:12px;align-items:center;min-width:150px"><div id="handle"><i></i><b></b><u></u></div><div><div class="mid" id="hn"></div><div class="lab" id="hl"></div></div></div></div>
+
+<div id="btns" class="hud"><button class="drive" data-k="KeyW">Power</button><button class="drive" data-k="KeyX">Coast</button><button class="drive" data-k="KeyS">Brake</button><button data-k="KeyD">Doors</button><button data-k="KeyC">View</button><button data-k="KeyM">Map</button><button data-k="Space">Horn</button><button data-k="KeyT">Time</button><button data-k="Escape">Pause</button></div></div>
+
+<div id="menu"><section id="start"><header><strong>Toronto Train Driver</strong><button id="atlasOpen" style="float:right">Rail map &#8599;</button></header>
+<div class="lab">Select a line</div>
+
+<div class="opt"><div class="seg" id="areas"><button id="cityLines">GO &amp; UP</button><button id="subwayLines" aria-pressed="false">Subway</button><button id="fullLines">Full GO previews</button></div><div class="seg wrap" id="oLine"></div></div>
+
+<div id="metroOptions" hidden></div>
+<div id="trip"><h1 id="title">UP Express</h1><details id="itinerary"><summary id="stats">Loading stops…</summary><ol id="calling"></ol></details>
+<p id="routeInfo"></p></div><div class="opt"><div class="seg" id="oDir"><button aria-pressed="true">Union to Pearson</button><button aria-pressed="false">Pearson to Union</button></div></div>
+
+<div class="conditions"><div class="opt"><span class="lab">Time of day</span><div class="seg" id="oTod"><button aria-pressed="true">Day</button><button aria-pressed="false">Evening</button><button aria-pressed="false">Night</button></div></div>
+
+<div class="opt"><span class="lab">Weather</span><div class="seg" id="oWx"><button aria-pressed="true">Clear</button><button aria-pressed="false">Rain</button><button aria-pressed="false">Snow</button></div></div>
+
+<div class="opt"><span class="lab">Graphics</span><div class="seg" id="oQ"><button aria-pressed="false">Light</button><button aria-pressed="true">Balanced</button><button aria-pressed="false">High</button></div></div>
+
+</div><button id="go" disabled>Loading</button> <button id="cont" class="hide">Continue your run</button><p class="fine">Map data © OpenStreetMap contributors (ODbL). Contains information licensed under the Open Government Licence – Toronto. GO diesel adapted from <a style="color:inherit" target="_blank" rel="noopener" href="https://commons.wikimedia.org/wiki/File:GO_Transit_engine_635_arriving_at_Brampton_Station,_9_October_2020.webm">Nicholas Moreau’s 635 recording</a> (<a style="color:inherit" target="_blank" rel="noopener" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>). Unofficial fan project, not affiliated with Metrolinx or the TTC.</p></section>
+
+<section id="res" class="hide"></section><section id="pause" class="hide"><h1>Paused</h1><label id="goSignalSetting" hidden style="cursor:pointer"><input type="checkbox" id="goSignals" checked> Show upcoming signals on the dashboard and map</label><div class="opt"><button id="resume">Resume</button><button id="restart">Restart this run</button><button id="quit">Save and quit</button></div></section></div>
+
+<script type="module" src="./src/main.js"></script><script type="module" src="./src/subway-entry.js"></script></body></html>
+
