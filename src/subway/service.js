@@ -109,7 +109,7 @@ function reference(data,west,leg){
  return runs
 }
 export class Service{
- constructor(west=false,data=null,traffic=true){
+ constructor(west=false,data=null,traffic=true,from=0){
   this.west=west;this.line=data
   const dir=Number(west)
   this.stops=west?westStops:stops
@@ -118,21 +118,24 @@ export class Service{
    if(west)this.stops.reverse()
    this.limits=data.limits[dir]
   }
-  this.t=new Rocket(target(this.stops[0]),data?.cars,data?.train)
+  // Maps, door sides, traffic and pace use line indices. Skipped legs are
+  // empty slots, so score and missed-stop totals only count this ride.
+  this.from=Number.isInteger(from)&&from>=0&&from<this.stops.length-1?from:0
+  this.t=new Rocket(target(this.stops[this.from]),data?.cars,data?.train)
   if(data?.crossings){
    this.lights=new Lights(data,west)
    this.lights.update(0,this.t.s,0,this.t.k.len)
   }
   this.dwell=0;this.closing=0
-  this.emergency=false;this.i=0;this.auto=true;this.phase='boarding';this.time=0;this.errors=[];this.runs=[];this.running=0
+  this.emergency=false;this.i=this.from;this.auto=true;this.phase='boarding';this.time=0;this.errors=new Array(this.from);this.runs=new Array(this.from);this.running=0
   if(traffic&&(data?.id==='6'||data?.id==='5')&&this.lights)this.meet=new FinchMeet(this,()=>new Service(!west,data,false))
-  this.assisted=[];this.byAuto=false;this.fine=0;this.redCount=0;this.earlierFine=0;this.noticeUntil=0
+  this.assisted=new Array(this.from);this.byAuto=false;this.fine=0;this.redCount=0;this.earlierFine=0;this.noticeUntil=0
  }
  pace(j,seconds){
   return pace(this.west,j,seconds,this.line?reference(this.line,this.west,j):undefined)
  }
  points(j){
-  if(this.errors[j]===null||this.assisted[j])return 0
+  if(j<this.from||this.errors[j]===null||this.assisted[j])return 0
   const k=this.t.k,error=this.errors[j]
   return precision(error,k.len,this.off(error))+this.pace(j,this.runs[j])}
  get score(){return Math.max(0,this.errors.reduce((sum,_,j)=>sum+this.points(j),0)-Math.floor(this.fine))}

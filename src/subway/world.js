@@ -1,3 +1,6 @@
+import {MUSEUM_PANEL} from './museum.js'
+import {ALLEN} from './outside.js'
+import {line2Signals} from './line2signals.js'
 import {windEnabled,updateWind} from '../wind.js'
 import {waitingArea,platformEnd} from './waiting.js'
 import {access} from './shepAccess.js'
@@ -16,7 +19,7 @@ import {desk} from './cab.js'
 import {rocket} from './rocket.js'
 import {roof} from './architecture.js'
 import {finishes,stationDetails} from './stations.js'
-import {amber,PEBBLE,TIES,RUST,powerRails,trackbed,section,portal,bore,boreSignal,concrete,oppositeApproach} from './infrastructure.js'
+import {BRIDGE_FLOOR,BRIDGE_PAD,amber,PEBBLE,TIES,RUST,powerRails,trackbed,section,portal,bore,boreSignal,concrete,oppositeApproach} from './infrastructure.js'
 import * as T from 'three'
 import * as T1 from './t1.js'
 import {points,stops,westX,carPitch} from './service.js'
@@ -40,22 +43,28 @@ function pos(x,y,s){
 function label(name,tint,letters,line){
  const c=document.createElement('canvas');c.width=1024;c.height=128
  const ctx=c.getContext('2d')
- ctx.fillStyle='#10161b';ctx.fillRect(0,0,1024,128)
- if(letters||tint==='#dc483d'){ctx.fillStyle=tint;ctx.fillRect(0,0,1024,128)}
- ctx.fillStyle=letters??'#fff';ctx.font='bold 84px Arial';ctx.textAlign='center'
+ if(name==="Queen's Park")name=name.toUpperCase()
+ const museum=name==='Museum'
+ if(!museum){
+  ctx.fillStyle='#10161b';ctx.fillRect(0,0,1024,128)
+  if(letters||tint==='#dc483d'){ctx.fillStyle=tint;ctx.fillRect(0,0,1024,128)}
+ }
+ if(museum){name='MUSEUM';letters='#38282a';ctx.letterSpacing='12px'}
+ ctx.fillStyle=letters??'#fff';ctx.font=museum?'84px Arial':name==='ST PATRICK'?'70px Arial':'bold 84px Arial';ctx.textAlign='center'
  ctx.fillText(name,512,99,945)
  if(line){ctx.fillStyle=line;ctx.fillRect(0,0,1024,11)}
  const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;map.anisotropy=8
- return new T.MeshBasicMaterial({map,side:T.FrontSide})
+ return new T.MeshBasicMaterial({map,transparent:museum,depthWrite:!museum,side:T.FrontSide})
 }
 const legacy={pos,axis}
 // in daylight as they are, without the painted light of the tunnels
-const OPEN=new Set([PEBBLE,RUST,...TIES])
+const OPEN=new Set([BRIDGE_FLOOR,BRIDGE_PAD,PEBBLE,RUST,...TIES])
 export function world(canvas,quality,signal,data=null,styles={}){
  // Lines 5 and 6 bring their own vehicle and street: {tram, avenue}
  const lrt=data?.kit
  const routes=data?[profile(data,0),profile(data,1)]:null
  if(routes)for(const [d,r] of routes.entries()){
+  if(data.id==='1')r.allen=r.stops.filter(st=>['Wilson','Cedarvale','Eglinton West'].includes(st.name)).map(st=>st.s)
   r.half=data.cars*carPitch(data)/2
   r.id=data.id;r.out=!!data.out;r.beside=beside(r,routes[1-d])
   for(const st of r.stops){
@@ -79,15 +88,16 @@ export function world(canvas,quality,signal,data=null,styles={}){
  let otherPos=lanes?.[1]
  const platformCamera=(lrt?lrt.tram.vehicle:rocket)(scene,pos,signal,data)
  // The avenue renders the second tram on its own surveyed alignment.
+ const blocks=data?.id==='2'?line2Signals(scene,routes,data,styles):null
  const otherTrain=lrt?null:rocket(scene,data?(...a)=>otherPos(...a):pos,signal,data)
  const resize=()=>{renderer.setPixelRatio(Math.min(devicePixelRatio,[.82,1.25,1.75][quality]));renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.fov=innerWidth<innerHeight?78:64;camera.updateProjectionMatrix()}
  resize();addEventListener('resize',resize,{signal})
  scene.background=new T.Color(0x070b10);scene.fog=new T.FogExp2(0x070b10,.0105)
  const street=lrt?lrt.avenue(scene,camera,data,signal,routes):null
- const around=data?.out&&!lrt?surroundings(scene,camera,data,signal,routes):null
+ const around=data?.out&&!lrt?surroundings(scene,camera,data,signal,routes,renderer):null
  const glazing=data?.id==='1'&&quality?roofGlass(quality):null
  const metal=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide})
- const textures=finishes(!data)
+ const textures=finishes(!data,quality)
  // the sun's shadows of the trains, the driven one's too: a flat shape for every eight metres
  const shades=scene.userData.shade?sunShades(scene,80,.04,scene.userData.shade.fixed):null,turn=new T.Matrix4(),fore=new T.Vector3(),left=new T.Vector3(),high=new T.Vector3()
  /** at: the train's own way through space; nose: metres along it; out: is it outdoors there? */
@@ -125,7 +135,22 @@ export function world(canvas,quality,signal,data=null,styles={}){
     float beam=exp(-.009*(d-11.)*(d-11.))*(1.-smoothstep(.8,4.4,vTrack.y));
     float foot=1.-smoothstep(0.,2.,abs(vTrack.x));
     vec3 lightTint=vec3(.82,.88,.96);
-    diffuseColor.rgb*=1.+grain*.32+patches*.15;
+    // Unlit panels carry their smooth finish in the unused fourth lamp component.
+    if(vLamp.z==0. && vLamp.w>2.5){
+     float seam=abs(fract(vTrack.z+.5)-.5);
+     diffuseColor.rgb*=.84+.16*smoothstep(0.,.019,seam);
+    }else if(vLamp.z==0. && vLamp.w>1.5){
+     // Enamel. Following local track height keeps the joints continuous
+     // around each curved wall, without putting geometry at every seam.
+     float y=vTrack.y;
+     float dz=abs(fract(vTrack.z*.75+.5)-.5)/.75;
+     float dy=min(abs(y-1.42),abs(y-3.93));
+     float edge=min(dz,dy);
+     float px=max(.004,.5*fwidth(vTrack.z));
+     float joint=(1.-smoothstep(.0,.009+px,edge))*min(1.,.012/px);
+     float sheen=exp(-18.*(y-2.18)*(y-2.18))+.65*exp(-36.*(y-3.82)*(y-3.82));
+     diffuseColor.rgb=(diffuseColor.rgb+vec3(.061,.067,.059)*sheen*${quality>1?'1.3':'1.'})*(1.-.53*joint);
+    }else diffuseColor.rgb*=1.+(grain*.32+patches*.15)*(vLamp.z==0. && vLamp.w>.5 ? .25 : 1.);
     ${quality?`if(vLamp.z>120.){   // a polished platform: the lamp bands over it, mirrored; sharper and brighter on High
      float up=max(uEye.y-vTrack.y,.05),t=(vLamp.w*.05-vTrack.y)/up,X=vTrack.x+(vTrack.x-uEye.x)*t+grain*${quality>1?'.12':'.05'}*t,w=${quality>1?'.13+.07':'.3+.14'}*t;
      vec2 e=(vLamp.xy*.15-X)/w;float low=1.-up/max(length(uEye-vTrack),.05);
@@ -141,9 +166,10 @@ export function world(canvas,quality,signal,data=null,styles={}){
  }
  // the finishes too (the yellow edge, tiles); names, posters and signs are lit
  if(around){outdoors(metal,'metal','sky');Object.values(textures).flat().forEach(m=>outdoors(m,'finish',true))}
- const names=lrt?[]:data?data.stops.map(st=>{const k=styles[st.look]??{};return label(st.name,k.board??k.trim??'#252525',k.board?'#fff':k.letters??'#fff',k.line)}):stops.map(st=>label(st.name,'#c623bb'))
+ const names=lrt?[]:data?data.stops.map(st=>{const k=styles[st.look]??{};return label(k.platformName??st.name,k.board??k.trim??'#252525',k.board?'#fff':k.letters??'#fff',k.line)}):stops.map(st=>label(st.name,'#c623bb'))
  const kit=data&&!lrt?kitMaterials(data,styles):null
- const kitMats=kit?Object.values(kit).flat():[]
+ if(kit)kit.quality=quality
+ const kitMats=kit?[...kit.names,kit.sheet]:[]
  const exit=label('EXIT   ↗','#dc483d')
  const west=label('←  Sheppard-Yonge   4','#b300b3')
  const signs=label('→  Don Mills     /     4','#c623bb')
@@ -156,7 +182,14 @@ export function world(canvas,quality,signal,data=null,styles={}){
  const swatch=bare(new T.PlaneGeometry(1,1)),warm=new T.Group();warm.visible=false
  if(!lrt)for(const mat of [metal,names[0],...kitMats.slice(0,1),...kitMats.slice(-1),...Object.values(textures).flat()])warm.add(new T.Mesh(swatch,mat))
  if(glazing)warm.add(new T.Mesh(swatch,glazing))
- if(glare)warm.add(new T.Points(swatch,glare))
+ // Lamp points use gl_PointCoord. The plane's UVs select a different
+ // shader variant, leaving the real lamp program cold until the first tunnel.
+ const lampSample=glare?new T.BufferGeometry():null
+ if(glare){
+  lampSample.setAttribute('position',new T.Float32BufferAttribute([0,0,0],3))
+  lampSample.setAttribute('color',new T.Float32BufferAttribute([0,0,0],3))
+  warm.add(new T.Points(lampSample,glare))
+ }
  scene.add(warm)
  let ready=false
  signal.addEventListener('abort',()=>{
@@ -165,7 +198,8 @@ export function world(canvas,quality,signal,data=null,styles={}){
   for(const mat of materials){mat.map?.dispose();mat.dispose()}
   glare?.map.dispose();glare?.dispose()
   glazing?.dispose()
-  swatch.dispose();noise.dispose();chunks.clear();cache.clear()
+  blocks?.dispose()
+  lampSample?.dispose();swatch.dispose();noise.dispose();chunks.clear();cache.clear()
   renderer.dispose();renderer.forceContextLoss()
  },{once:true})
  // One piece of 64 m, made a slice at a time: each call of the function returned does a little, until it returns true.
@@ -173,16 +207,22 @@ export function world(canvas,quality,signal,data=null,styles={}){
   const group=new T.Group(),verts=[],local=[],rgb=[],idx=[]
   const colors=new Map(),decals=new Map(),glow=[],shine={p:[],c:[]}
   let shift=0,lamps=null,shiny=null
-  function quad(a,b,c,d,color){
+  function quad(a,b,c,d,color,endLight=1,enamel=false){
    const n=verts.length/3
-   if(!colors.has(color))colors.set(color,new T.Color(color).toArray())
-   const cc=colors.get(color),plain=OPEN.has(color)||beds.has(color)
+   // Retain the normal gravel shader and snow flag on the driven bed.
+   const tint=color===PEBBLE&&route?.allen&&a[2]>=route.allen[0]&&a[2]<route.allen[1]
+    ?(Math.abs(b[0]-a[0])>4?ALLEN.stone:ALLEN.bed):color
+   if(!colors.has(tint))colors.set(tint,new T.Color(tint).toArray())
+   const cc=colors.get(tint),plain=OPEN.has(color)||beds.has(color)
    // a lamp itself, a signal and the tops of the rails keep their brightness
    const own=!lamps||Math.max(...cc)>.45
    // the top of a platform: which lamp bands it mirrors, how well and from how high (see bands)
    const top=shiny&&Math.abs(a[1]-1.05)<.002&&Math.abs(c[1]-1.05)<.002&&Math.abs(c[0]-a[0])>1
    for(const p of [a,b,c,d]){
     if(top)glow.push(shiny.x[0],shiny.x[1],121+Math.round(6*shiny.k),shiny.h)
+    else if(color===0xe6e4da)glow.push(0,0,0,3)
+    else if(enamel)glow.push(0,0,0,2)
+    else if(color===MUSEUM_PANEL)glow.push(0,0,0,1)
     else if(own)glow.push(0,0,0,0)
     else glow.push(lamps.x[0],lamps.x[1],lamps.every,lamps.dark[0]+(lamps.dark[1]-lamps.dark[0])*Math.max(0,Math.min(1,(p[2]-lamps.s+2)/4)))
     verts.push(...pos(p[0]+shift,p[1],p[2]));local.push(...p)
@@ -190,6 +230,7 @@ export function world(canvas,quality,signal,data=null,styles={}){
     if(plain){rgb.push(cc[0]+(color===PEBBLE?2:0),cc[1],cc[2]);continue}
     const [x,y,z]=p
     let shade=cc[0]>.85?1:Math.min(1,.53+.13*Math.max(0,y)+.075*Math.cos(z*.3927))
+    if(endLight!==1&&(p===c||p===d))shade*=endLight
     if(y<.12&&Math.abs(x)<1.5&&color!==0xfcffff&&color!==0xbdc7ce){
      shade*=.64+.18*Math.cos(z*.3927)
     }
@@ -206,10 +247,24 @@ export function world(canvas,quality,signal,data=null,styles={}){
    q.uv.push(0,0,1,0,1,1,0,1)
    q.indices.push(n,n+1,n+2,n,n+2,n+3)
   }
+  const bayNear=0x716456,bayFar=0x5b5146
   function box(x,y,s,w,h,l,col,side=col,dx=0){
    // dx is the lateral change between the two ends of a rail.
    const a=x-w/2-dx/2,b=a+w,c=y-h/2,d=y+h/2,e=s-l/2,f=s+l/2
-   quad([a,d,e],[b,d,e],[b+dx,d,f],[a+dx,d,f],col)
+   if(y===-.23&&w===2.27&&(col===bayNear||col===bayFar)){
+    // Bayview slab tops. Darken the centre between the rails with
+    // irregular edges, keeping the existing slab ends and side faces.
+    const cut=z=>.27+.17*Math.sin(z*1.94)+.06*Math.cos(z*5)
+    const ce=x+cut(e),cf=x+cut(f),de=x-cut(e+6),df=x-cut(f+6)
+    const start=rgb.length
+    quad([a,d,e],[de,d,e],[df,d,f],[a,d,f],col)
+    quad([de,d,e],[ce,d,e],[cf,d,f],[df,d,f],col)
+    quad([ce,d,e],[b,d,e],[b,d,f],[cf,d,f],col)
+    for(const j of [1,2,4,5,6,7,8,11]){
+     const n=start+j*3,shade=.65+.14*Math.sin(local[n+2]*1.4+local[n]*2)
+     for(let u=0;u<3;u++)rgb[n+u]*=shade
+    }
+   }else quad([a,d,e],[b,d,e],[b+dx,d,f],[a+dx,d,f],col)
    quad([a,c,e],[a+dx,c,f],[b+dx,c,f],[b,c,e],side)
    for(const z of [a,b])quad([z,c,e],[z,d,e],[z+dx,d,f],[z+dx,c,f],side)
    quad([a,c,e],[a,d,e],[b,d,e],[b,c,e],col)
@@ -254,9 +309,12 @@ export function world(canvas,quality,signal,data=null,styles={}){
    const i=stops.findIndex(st=>Math.abs(s-st.s)<76),lit=i>=0
    const bend=(s%16+16)%16,side=i===0?1:-1
    shift=reverse&&s>0&&!lit&&section(s).type!=='junction'?-10.24:0
-   box(0,-.49,s,6,.2,4,lit?0x635f5a:0x292d31)
+   // Bayview, April 2026 platform photo. The paired concrete slabs are
+   // stained brown. The track at x=0 receives more baked shade in quad().
+   const bay=lit&&stops[i].name==='Bayview'
+   box(0,-.49,s,6,.2,4,bay?0x48433f:lit?0x635f5a:0x292d31)
    const info=section(s)
-   trackbed(s,lit,box)
+   trackbed(s,lit,box,0,false,bay?bayNear:null)
    let parallel=false
    shift=0
    if(lit){
@@ -265,9 +323,9 @@ export function world(canvas,quality,signal,data=null,styles={}){
     if(i>0)sign(textures.edge,-8.26,1.079,s,.48,0,4.01,true)
     // Build the far running rail across each island. The origin uses a side platform.
     if(i>0){
-     box(-10.24,-.49,s,4.5,.2,4,0x343335)
+     box(-10.24,-.49,s,4.5,.2,4,bay?0x403b35:0x343335)
      box(-8.26,1.05,s,.48,.04,4,0xffc942,0xad8c42)
-     trackbed(s,true,box,-10.24)
+     trackbed(s,true,box,-10.24,false,bay?bayFar:null)
      if(!bend&&s%32){sign(west,-6.41,3.82,s-2,2.72,0);sign(west,-6.41,3.82,s-1.98,2.72,Math.PI)}
     }
     const ds=s-stops[i].s
@@ -275,7 +333,7 @@ export function world(canvas,quality,signal,data=null,styles={}){
     if(Math.abs(ds+4)>=76||Math.abs(ds-4)>=76){
      const z=s+Math.sign(ds)*1.99
      if(section(s+4*Math.sign(ds)).type==='bore')portal(z,quad)
-     platformEnd(side,z,Math.sign(ds),box)
+     platformEnd(side,z,Math.sign(ds),box,i===1&&ds>0)
      if(i===0)box(-5.5,2.56,z,5.46,5.5,.1,0x56514b)
      if(i>0&&section(s+4*Math.sign(ds)).type==='bore'){
       shift=-10.24;portal(z,quad);shift=0
@@ -371,6 +429,7 @@ export function world(canvas,quality,signal,data=null,styles={}){
   const direction=west?-1:1
   const s=west?length-t.s+1.6:t.s-1.6,k=Math.floor(s/64)
   const lo=k-(west||cam===2?4:1),hi=k+(!west||cam===2?4:1)
+  blocks?.update(Number(inbound),t.s,lo,hi)
   for(const [i,g] of chunks)if(reverse!==inbound||i<lo||i>hi){
    g.children.forEach(m=>m.geometry.dispose());scene.remove(g);chunks.delete(i)
   }

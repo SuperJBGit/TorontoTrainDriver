@@ -2,7 +2,7 @@ import {design,platform} from './architecture.js'
 import * as T from 'three'
 // Independent drawings based on station materials and photographs listed in DESIGN.md.
 // No photographs, scans of the art, logos or advertisements are embedded.
-export function finishes(sheppard=false){
+export function finishes(sheppard=false,quality=2){
  function surface(draw,w=1024,h=1024){
   const c=document.createElement('canvas');c.width=w;c.height=h
   draw(c.getContext('2d'))
@@ -27,6 +27,7 @@ export function finishes(sheppard=false){
   c.fillStyle=fade;c.fillRect(0,0,1024,1024)
  })
  const walls=design.map(({wall},i)=>surface(c=>{
+  if(sheppard&&i)return formWall(c,i,quality)
   c.fillStyle=wall;c.fillRect(0,0,1024,1024)
   let rand=52+i
   function noise(){rand=(rand*16807)%2147483647;return rand/2147483647}
@@ -165,6 +166,33 @@ function donColumn(side,s,quad){
   strip(0,1,top-.037,top,0x1b191c,.614)
  }
 }
+// Bessarion Station Platform, November 2021 (Commons). Glossy red
+// tile with lit grout on the round columns. Course pitch and reflections
+// are estimated. Keep the same 24 facets, outer clearance and quad count.
+function bessarionColumn(side,s,quad){
+ const foot=platform+.10,top=platform+design[2].ceiling
+ for(let n=0;n<24;n++){
+  const a=n*Math.PI/12,b=(n+1)*Math.PI/12
+  function point(t,y,r){
+   return [side*4.25+r*((1-t)*Math.cos(a)+t*Math.cos(b)),y,s+r*((1-t)*Math.sin(a)+t*Math.sin(b))]
+  }
+  function face(l,r,y,h,c,radius=.59){
+   quad(point(l,y,radius),point(r,y,radius),point(r,h,radius),point(l,h,radius),c)
+  }
+  // The upright joint replaces part of the facet. Only the horizontal
+  // joints sit proud, at the original ring radius.
+  const shine=Math.pow(Math.abs(Math.cos(a+.65)),6)
+  const red=Math.round(175+17*Math.cos(3*a)+21*shine)
+  const green=Math.round(19+40*shine),blue=Math.round(39+37*shine)
+  face(0,1,platform+.001,foot,0x543539)
+  face(0,.04,foot,5.42,0xc8585e)
+  face(.04,1,foot,5.42,(red<<16)+(green<<8)+blue)
+  for(let j=1;j<21;j++){
+   const y=foot+(top-foot)*j/21
+   face(0,1,y,y+.007,0xce6267,.594)
+  }
+ }
+}
 export function stationDetails(i,side,s,ds,box,quad){
  if(i===2&&Math.abs(ds)<11){
   // The red divider is clear of the passenger edge on both sides.
@@ -174,20 +202,73 @@ export function stationDetails(i,side,s,ds,box,quad){
   box(-5.05,4.68,s,.51,.1,4,0x868386)
  }
  if(s%16)return
+ if(i===2)return bessarionColumn(side,s,quad)
  if(i===4)return donColumn(side,s,quad)
  if(i!==3){
-  const r=[.48,.48,.59][i]
+  const r=.48
   for(let n=0;n<24;n++){
    const p=(j,y)=>[side*4.25+r*Math.cos(j*Math.PI/12),y,s+r*Math.sin(j*Math.PI/12)]
    const v=Math.round(130+48*Math.sin(n*.7)+23*Math.cos(n*1.2))
-   quad(p(n,1.07),p(n+1,1.07),p(n+1,5.42),p(n,5.42),i===2?((Math.round(v*.6)+94)<<16)+0x1622:i===0?design[i].post:(v<<16)+((v+5)<<8)+v+10)
-   if(i===2)for(let h=1.2;h<5.2;h+=.19){
-    const p=(j,y)=>[side*4.25+(r+.004)*Math.cos(j*Math.PI/12),y,s+(r+.004)*Math.sin(j*Math.PI/12)]
-    quad(p(n,h),p(n+1,h),p(n+1,h+.008),p(n,h+.008),0x862023)
-   }
+   quad(p(n,1.07),p(n+1,1.07),p(n+1,5.42),p(n,5.42),i===0?design[i].post:(v<<16)+((v+5)<<8)+v+10)
   }
  }else{
   box(side*4.25,3.16,s,.69,4.4,.72,0x999790,0x7f8584)
   box(side*4.25,1.26,s,.73,.41,.75,0x56585c)
+ }
+}
+
+// Cast panels opposite the platforms at Bayview, Bessarion, Leslie and
+// Don Mills. Estimated colours and formwork spacing from platform photos.
+// Four lengths share the existing texture, selected per wall section.
+function formWall(c,i,quality){
+ let seed=4827+i*167
+ const rand=()=>((seed=seed*16807%2147483647)/2147483647)
+ const wash=(x,y,w,h,ink)=>{
+  const g=c.createLinearGradient(0,y,0,y+h)
+  g.addColorStop(0,ink);g.addColorStop(1,ink.slice(0,7)+'00')
+  c.fillStyle=g;c.fillRect(x,y,w,h)
+ }
+ c.fillStyle=['','#60564c','#77756e','#3e352f','#93816f'][i]
+ c.fillRect(0,0,1024,1024)
+ // The lower face is in shadow. A brighter strip catches platform light.
+ wash(0,0,1024,335,'#21181177')
+ wash(0,394,1024,230,'#fff0cb24')
+ wash(0,1024,1024,-478,'#090708ae')
+ for(let x=0;x<1024;x+=128){
+  c.fillStyle=rand()<.5?'#140f0a11':'#fff7e60a'
+  c.fillRect(x,0,128,1024)
+  for(const y of [203,595,962]){
+   c.fillStyle='#211b1852';c.fillRect(x,y,128,2)
+   c.fillStyle='#fff4df28';c.fillRect(x,y+2,128,1.5)
+  }
+  c.fillStyle='#231e1bc4';c.fillRect(x,0,1.6,1024)
+  c.fillStyle='#efe6cb44';c.fillRect(x+1.6,0,1,1024)
+  if(!quality)continue
+  // Two broad leaks in eight panels. Feather the sides and taper the
+  // streaks below the band, with more mineral deposits at Leslie.
+  if(x===128||x===768){
+   const mid=x+39+rand()*44
+   for(let j=0;j<36;j++){
+    const dx=(rand()+rand()-1)*36
+    wash(mid+dx,448+rand()*13,4+rand()*8,425+rand()*310,
+     i===3?'#f6e6cf14':'#180f0b19')
+   }
+  }
+  // Water marks start at a joint or below the magenta strip at 3.04 m.
+  for(let j=0;j<24;j++){
+   const along=j<9,dx=x+(along?rand()*9:rand()*122)
+   const y=along?[203,450,595][j%3]:j<19?451:rand()*1024
+   wash(dx,y,1+rand()*4,22+rand()*312,rand()<.82?'#160e0934':'#eee5cf25')
+  }
+  for(const y of [135,300,514,678,843])for(const dx of [15,113]){
+   c.fillStyle='#e2d8c141';c.fillRect(x+dx-1,y+3,3,2)
+   c.fillStyle='#1b1512a8'
+   c.beginPath();c.ellipse(x+dx,y,1.45,4,0,0,2*Math.PI);c.fill()
+   if(rand()<.36)wash(x+dx-1,y+3,2,12+rand()*66,'#1b171437')
+  }
+ }
+ if(quality)for(let j=0;j<16000;j++){
+  c.fillStyle=rand()<.44?'#efedde15':'#130c0926'
+  c.fillRect(rand()*1024,rand()*1024,1+rand()*1.1,rand()*6)
  }
 }

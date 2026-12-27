@@ -1,5 +1,7 @@
+import{shedVertex,shedFragment}from'./shed_material.js';
 import * as THREE from 'three';import{canvasTex,rnd}from'./util.js';
 import {MIRROR} from './mirror.js';
+import {bindSky} from './reflect.js';
 export const U={rich:{value:1}/* graphics level, 0 to 2: what glass, wet paving and paint show */,fine:{value:1.6}/* how early buildings lose their fine detail: more on lower graphics settings */,snow:{value:0},wet:{value:0},night:{value:0},sky:{value:new THREE.Color(0x9db8cf)},bounce:{value:new THREE.Color(0,0,0)}/* light the ground throws back at a wall, beyond what the hemisphere light has: wallBounce */};
 // Haze takes the sun's colour where one looks toward it. Fog is mixed in after tone mapping, in screen colours
 THREE.ShaderChunk.fog_fragment=THREE.ShaderChunk.fog_fragment.replace('gl_FragColor.rgb = mix(',`vec3 hazeC=fogColor;
@@ -26,15 +28,29 @@ const noise=canvasTex(256,256,(g,w,h)=>{const d=g.createImageData(w,h),r=rnd(5);
 noise.colorSpace=THREE.NoColorSpace;const plainNoise=noise.clone();plainNoise.anisotropy=1;   // the dearer filter shows nowhere in it, and costs a laptop several pictures a second
 /** Gives a plain coloured material, on meshes left where they are built, the same uneven surface as groundMat: grass fully, stone and
  *  asphalt less, as bright as before on average. Give it before outdoors() */
-export function grain(mat){
+export function grain(mat,level=U.rich){
   const before=mat.onBeforeCompile,key=mat.customProgramCacheKey;
-  mat.onBeforeCompile=(s,r)=>{before?.call(mat,s,r);s.uniforms.uGrain={value:plainNoise};s.vertexShader='varying vec3 vGrain;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvGrain=position;');
-    s.fragmentShader='varying vec3 vGrain;uniform sampler2D uGrain;\n'+s.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+  mat.onBeforeCompile=(s,r)=>{before?.call(mat,s,r);s.uniforms.uGrain={value:plainNoise};s.uniforms.uGrainLevel=level;s.vertexShader='varying vec3 vGrain;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvGrain=position;');
+    s.fragmentShader='varying vec3 vGrain;uniform sampler2D uGrain;uniform float uGrainLevel;\n'+s.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
 {vec3 up=normalize(cross(dFdx(vGrain),dFdy(vGrain)));vec2 q=abs(up.y)>.5?vGrain.xz:vec2(vGrain.x+vGrain.z,vGrain.y);vec3 c=diffuseColor.rgb;
-float n=texture2D(uGrain,q*.35).r*.45+texture2D(uGrain,q*.043).r*.55,green=smoothstep(1.02,1.2,c.g/max(c.r,.001))*smoothstep(1.2,1.6,c.g/max(c.b,.001));diffuseColor.rgb*=mix(1.,.38+n*.78,.45+.55*green);}`)};
+// Subway pavement encodes position across its two lanes in blue.
+float lane=-c.b-2.,px=fwidth(lane);
+if(c.b< -1.){c.b=c.g<.08?.07387:.10115;diffuseColor.b=c.b;}
+float drift=texture2D(uGrain,q*.000183+.41).r-.79;
+float n=texture2D(uGrain,q*.35).r*.45+texture2D(uGrain,q*.043).r*.55;
+if(uGrainLevel>.5){
+ vec2 uv=mat2(.8,.6,-.6,.8)*q;
+ float patchy=texture2D(uGrain,uv*.0027+.29).r-.79;
+ n=mix(n,texture2D(uGrain,uv*.067+.47).r,.34)+.32*patchy;
+ if(lane>=0.){float tyre=abs(abs(fract(lane)-.5)-.226);
+  n-=.19*(1.-smoothstep(.035,.081,tyre))*(1.-smoothstep(.045,.2,px));
+  n-=.20*smoothstep(.103,.19,patchy);}
+}
+diffuseColor.rgb*=1.+drift*vec3(.91,.75,.55);
+float green=smoothstep(1.02,1.2,c.g/max(c.r,.001))*smoothstep(1.2,1.6,c.g/max(c.b,.001));diffuseColor.rgb*=mix(1.,.38+n*.78,.45+.55*green);}`)};
   mat.customProgramCacheKey=()=>'grain-'+key.call(mat);return mat}
-export function groundMat(map){const m=new THREE.MeshLambertMaterial({map});m.onBeforeCompile=s=>{s.uniforms.nz={value:plainNoise};s.uniforms.uSn=U.snow;s.uniforms.uW=U.wet;s.uniforms.uR=U.rich;s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nvarying vec2 vW;').replace('#include <begin_vertex>','#include <begin_vertex>\nvW=position.xz;');
-  s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nvarying vec2 vW;uniform sampler2D nz;uniform float uSn,uW,uR;').replace('#include <map_pars_fragment>',`#include <map_pars_fragment>
+export function groundMat(map){const m=new THREE.MeshLambertMaterial({map});m.onBeforeCompile=s=>{s.uniforms.nz={value:plainNoise};s.uniforms.uSn=U.snow;s.uniforms.uW=U.wet;s.uniforms.uR=U.rich;s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nvarying vec2 vW,vLocal;').replace('#include <begin_vertex>','#include <begin_vertex>\nvLocal=position.xz;vW=position.xz+modelMatrix[3].xz;');
+  s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nvarying vec2 vW,vLocal;uniform sampler2D nz;uniform float uSn,uW,uR;').replace('#include <map_pars_fragment>',`#include <map_pars_fragment>
 // the ground picture enlarged with a smooth cubic (four reads): plain enlarging leaves a step at every pixel along a road's edge
 vec4 smoothMap(vec2 uv,vec2 n){vec2 p=uv*n-.5,f=fract(p),f2=f*f,f3=f2*f,w0=(1.-3.*f+3.*f2-f3)/6.,w1=(4.-6.*f2+3.*f3)/6.,w3=f3/6.,a=w0+w1,b=1.-a,A=(p-f-.5+w1/a)/n,B=(p-f+1.5+w3/b)/n;
  vec4 c=a.y*(a.x*textureLod(map,A,0.)+b.x*textureLod(map,vec2(B.x,A.y),0.))+b.y*(a.x*textureLod(map,vec2(A.x,B.y),0.)+b.x*textureLod(map,B,0.));
@@ -42,13 +58,19 @@ vec4 smoothMap(vec2 uv,vec2 n){vec2 p=uv*n-.5,f=fract(p),f2=f*f,f3=f2*f,w0=(1.-3
  float grey=smoothstep(1.4,1.2,c.g/max(c.b,.001)),t=clamp((c.g-.19)/.27,0.,1.),h=.19+.27*smoothstep(.12,.88,t);c.rgb*=mix(1.,h/max(c.g,.01),grey*step(.19,c.g)*step(c.g,.46));return c;}`).replace('#include <map_fragment>',`
 {vec2 n=vec2(textureSize(map,0)),dx=dFdx(vMapUv),dy=dFdy(vMapUv);float s=sqrt(max(dot(dx,dx),dot(dy,dy)))*n.x;   // picture pixels to a screen pixel, along the view. Further off the steps are too small to see
  vec4 c=vec4(0.);if(s<2.4)c=smoothMap(vMapUv,n);if(s>1.6)c=mix(c,textureGrad(map,vMapUv,dx,dy),min((s-1.6)/.8,1.));diffuseColor*=c;}
-float nn=texture2D(nz,vW*.35).r*.45+texture2D(nz,vW*.043).r*.55;vec3 bs=diffuseColor.rgb;// open land: green, dry and bare patches of 5 to 60 m where the map's colour is earth or grass, not stone, road or water
+float nn=texture2D(nz,vLocal*.35).r*.45+texture2D(nz,vW*.043).r*.55;vec3 bs=diffuseColor.rgb;// open land: green, dry and bare patches of 5 to 60 m where the map's colour is earth or grass, not stone, road or water
 {float g=smoothstep(1.12,1.4,bs.g/max(bs.b,.001))*smoothstep(1.6,1.1,bs.r/max(bs.g,.001)),a=texture2D(nz,vW*.00061).r,b=texture2D(nz,vW*.0023+.4).r,p=(a*.6+b*.4-.6)*2.4;
  vec3 lush=vec3(.118,.172,.052),dry=vec3(.285,.262,.128);float park=smoothstep(1.7,2.3,bs.g/max(bs.b,.001));
  diffuseColor.rgb=mix(bs,mix(lush,dry,smoothstep(.35+.25*park,.95,p)),g*(.85-.35*park));
- vec2 fw=fwidth(vW);float px=max(fw.x,fw.y),mot=texture2D(nz,vW.yx*.0047+.2,1.5).r-.79,big=texture2D(nz,vW*.0013+.65,1.).r-.79;// lawns: worn, mown and clovery patches of 2 to 25 m
- diffuseColor.rgb*=1.+g*clamp(mot*2.4+big*2.,-.26,.3)*vec3(1.2,1.,1.05);
+ vec2 fw=fwidth(vW);float px=max(fw.x,fw.y),mot=texture2D(nz,vW.yx*.0047+.2,1.5).r-.79,big=texture2D(nz,vW*.000183+.41).r-.79;// lawns: worn, mown and clovery patches of 2 to 25 m
+ // Carry slow tonal shifts across tile boundaries. Avoid tinting water.
+ float land=1.-smoothstep(1.14,1.26,bs.b/max(bs.r,.001));
+ diffuseColor.rgb*=1.+land*big*vec3(.93,.75,.58);
+ diffuseColor.rgb*=1.+g*clamp(mot*2.4+big*1.3,-.26,.3)*vec3(1.2,1.,1.05);
  if(uR>.5){float reach=uR>1.5?1.8:1.,tuft=texture2D(nz,vW*vec2(1.3,1.1)*.034+.7).r-.79,blade=texture2D(nz,mat2(.8,.6,-.6,.8)*vW*.09).r-.79;// tufts and blades, gone where they would be smaller than a pixel or two
+  // Reuse both grass reads for concrete and pavement. Their differently
+  // oriented UVs vary the fine aggregate without an extra sampler.
+  nn+=land*(.32*tuft+.23*blade+.46*mot)*(1.-g);
   diffuseColor.rgb*=1.+g*clamp(tuft*1.6*smoothstep(.3*reach,.05,px)+blade*1.5*smoothstep(.1*reach,.015,px),-.3,.3);
   if(uR>1.5)diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.36,.34,.17),g*smoothstep(.93,1.,texture2D(nz,vW*.021+.55).r)*.5*smoothstep(.2,.03,px));}}
 // rail land, one earth colour in the picture (#78736a, #6f6c62): cinders, pale gravel and weedy grass in patches of 3 to 40 m
@@ -79,9 +101,28 @@ float sunIn(vec3 p){float r=0.;if(uSun.z<-.02){float t=(${f(front+.1)}-p.z)/uSun
  vec2 q=n.y>.6?p.xz:n.x>.6?p.zy:p.xy;float g=texture2D(uGrain,q*1.7).r;diffuseColor.rgb*=ao*(.8+.25*g)*1.12;}`)
   .replace('#include <opaque_fragment>',`{vec3 v=normalize(vViewPosition),nn=normalize(normal);float k=1.-max(dot(v,nn),0.);outgoingLight+=uS*smoothstep(.5,.9,vCabN.y)*(.012+.2*k*k*k*k)*smoothstep(${f(desk-.2)},${f(desk)},vCab.y);}
 #include <opaque_fragment>`)};mat.customProgramCacheKey=()=>'cabshade';return mat}
-export const farMat=new THREE.MeshLambertMaterial({vertexColors:true});
-farMat.onBeforeCompile=s=>{s.uniforms.nz={value:plainNoise};s.uniforms.uSn=U.snow;s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nvarying vec2 vW;').replace('#include <begin_vertex>','#include <begin_vertex>\nvW=position.xz;');
-  s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nvarying vec2 vW;uniform sampler2D nz;uniform float uSn;').replace('#include <color_fragment>','#include <color_fragment>\nif(vColor.b<vColor.g*1.15){float a=texture2D(nz,vW*.0006).r,b=texture2D(nz,vW*.00023+.3).r;diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.33,.30,.28),smoothstep(.72,.86,a)*.6);diffuseColor.rgb*=.7+b*.45;diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.62,.65,.70)*(.8+a*.25),uSn*.85);}')};
+// Let the detailed shore win depth ties without displacing either lake.
+export const farMat=new THREE.MeshLambertMaterial({vertexColors:true,polygonOffset:true,polygonOffsetUnits:2});
+farMat.onBeforeCompile=s=>{
+  s.uniforms.nz={value:plainNoise};s.uniforms.uSn=U.snow;s.uniforms.uW=U.wet;
+  s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nvarying vec2 vW;').replace('#include <begin_vertex>','#include <begin_vertex>\nvW=position.xz;');
+  s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nvarying vec2 vW;uniform sampler2D nz;uniform float uSn,uW;').replace('#include <color_fragment>',`#include <color_fragment>
+if(vColor.b<vColor.g*1.15){
+ // The wooded harbour banks have G/B above 1.7. The original horizon
+ // ranges from 1.53 (grass) down to the blue of the lakes. Keep pale
+ // rock flecks off the narrow woodland silhouette, including at speed.
+ float field=step(vColor.g,1.7*vColor.b);
+ float a=texture2D(nz,vW*.0006).r,b=texture2D(nz,vW*.00023+.3).r;
+ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.33,.30,.28),smoothstep(.72,.86,a)*.6*field);
+ diffuseColor.rgb*=mix(.95,.7+b*.45,field);
+ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.62,.65,.70)*(.8+a*.25),uSn*.85);}
+else{
+ // Same repeat noise, wet darkening and snow exclusion as groundMat.
+ // A 500 m tile spans 175 whole repeats of the local channel.
+ float nn=texture2D(nz,vW*.35).r*.45+texture2D(nz,vW*.043).r*.55;
+ diffuseColor.rgb*=(.38+nn*.78)*(1.-uW*.3);
+}`)
+};
 /** buildings: windows, shopfronts, doors and brickwork are drawn by the shader; aux=(metres along wall, counted in whole bays and 64 bays to a wall; metres up; style+seed, +20 on a wall that faces a street; wall height).
  *  px is the size of a screen pixel on the wall in metres: anything finer than a few of them fades out, so nothing shimmers in the distance */
 export const buildMat=new THREE.MeshLambertMaterial({vertexColors:true});buildMat.defines={FINE:''};
@@ -101,15 +142,20 @@ if(uRich>.5){vec3 v=normalize(vViewPosition),m=reflect(-v,normal),glare=vec3(0.)
  vec3 seen=skyAt(inverseTransformDirection(m,viewMatrix),uSky*(1.-uN*.7))*f*.8;float a=clamp(diffuseColor.a+f*.6+glare.r*.6,0.,.95);
  totalEmissiveRadiance+=(seen+glare)/a;diffuseColor.rgb*=diffuseColor.a/a;diffuseColor.a=a;}`)};mat.customProgramCacheKey=()=>key;return mat}
 export function fineBuildings(q){U.rich.value=q;U.fine.value=q>1?1:1.6;if(!q===('FINE'in buildMat.defines)){if(q)buildMat.defines.FINE='';else delete buildMat.defines.FINE;buildMat.needsUpdate=true}}
-buildMat.onBeforeCompile=s=>{s.uniforms.uB=U.bounce;s.uniforms.uFine=U.fine;s.uniforms.uSn=U.snow;s.uniforms.uN=U.night;s.uniforms.uS=U.sky;
-  s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nattribute vec4 aux;varying vec4 vA;').replace('#include <begin_vertex>','#include <begin_vertex>\nvA=aux;');
+buildMat.onBeforeCompile=s=>{
+  const fine='FINE'in buildMat.defines;
+  // Reflection is linear over each flat wall if we normalise only after interpolation.
+  if(fine)s.vertexShader='varying vec3 vTowerRay;\n'+s.vertexShader.replace('#include <project_vertex>',`#include <project_vertex>
+vTowerRay=transpose(mat3(viewMatrix))*reflect(mvPosition.xyz,normalize(transformedNormal));`);
+  s.uniforms.uB=U.bounce;s.uniforms.uFine=U.fine;s.uniforms.uShedQ=U.rich;s.uniforms.uSn=U.snow;s.uniforms.uN=U.night;s.uniforms.uS=U.sky;
+  s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nattribute vec4 aux;varying vec4 vA;uniform float uShedQ;').replace('#include <begin_vertex>','#include <begin_vertex>\nvA=aux;'+shedVertex);
   s.fragmentShader=s.fragmentShader.replace('#include <lights_fragment_end>','#include <lights_fragment_end>\nreflectedLight.indirectDiffuse+=uB*(.5-.5*inverseTransformDirection(normal,viewMatrix).y)*BRDF_Lambert(diffuseColor.rgb);').replace('#include <common>',`#include <common>
-varying vec4 vA;uniform float uN,uSn,uFine;uniform vec3 uS,uB;
+${fine?'varying vec3 vTowerRay;\n'+bindSky(s)+'\n':''}varying vec4 vA;uniform float uN,uSn,uFine;uniform vec3 uS,uB;
 float h2(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x*7.13);}
 float bx(float f,float a,float b,float w){w=max(w,.0001);return clamp((f-a)/w+.5,0.,1.)*clamp((b-f)/w+.5,0.,1.);}
 float vn(vec2 p){vec2 i=floor(p),f=p-i;f*=f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1.,0.)),f.x),mix(h2(i+vec2(0.,1.)),h2(i+1.),f.x),f.y);}
 vec3 gEm=vec3(0.);`).replace('#include <color_fragment>',`#include <color_fragment>
-{float fr=step(15.,vA.z),zz=vA.z-20.*fr,tg=step(10.,zz);zz-=10.*tg;float st=floor(zz),sd=floor(fract(zz)*256.+.5)/256.;if(st>5.)diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.76,.79,.84),uSn*.92);
+${shedFragment}{float fr=step(15.,vA.z),zz=vA.z-20.*fr,tg=step(10.,zz);zz-=10.*tg;float st=floor(zz),sd=floor(fract(zz)*256.+.5)/256.;if(st>5.)diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.76,.79,.84),uSn*.92);
  vec2 cs=st<1.?vec2(3.6,2.9):st<2.?vec2(3.1,3.5):st<3.?vec2(7.,5.2):st<4.?vec2(1.6,3.3):vec2(3.8,2.95);
  float gf=(st>=1.&&st<5.&&st!=2.)?4.2:0.;{float H=vA.w-gf-.45;cs.y=H/max(1.,floor(H/cs.y+.5));}   // whole storeys
  float X=vA.x,Y=vA.y;vec2 uv=vec2(X,Y-gf),px=max(fwidth(vA.xy),vec2(.0001)),fw=px/cs;
@@ -150,7 +196,11 @@ vec3 gEm=vec3(0.);`).replace('#include <color_fragment>',`#include <color_fragme
    wall=mix(wall,wall*vec3(.7,.67,.62),st1*old*.7*(1.-smoothstep(.1,.75+.5*run,Y)));}}
 #endif
  // glass: sky in it, a shadow under the head and down one side, a frame and a bar, a blind now and then
- vec3 glass=mix(vec3(.05,.07,.09),uS*.62,st>=3.&&st<4.?.42+.3*r:.16+.3*r);
+ ${fine?`vec3 windowSky=uS;
+ // Only upper panes. Keep luminous rooms, shop signs and the podium on their own colours.
+ if(ttdMode>.5&&ttdAir>0.&&gf>0.&&vA.w>=16.&&m>0.&&r<1.-.26*uN)
+  windowSky=mix(uS,ttdSky(normalize(vTowerRay)),ttdAir);
+ `:''}vec3 glass=mix(vec3(.05,.07,.09),${fine?'windowSky':'uS'}*.62,st>=3.&&st<4.?.42+.3*r:.16+.3*r);
  if(tg>.5)glass=mix(vec3(dot(glass,vec3(.3,.6,.1))),glass,.45)*min(diffuseColor.rgb*2.6+.16,vec3(1.6));   // tinted glass, by the colour of the building
  float bl=0.,bar=0.;if(mid>0.&&m>0.){bl=st>=3.&&st<4.?0.:step(.7,fract(r*7.7))*step(1.-(.25+.6*fract(r*31.)),(f.y-w.z)/(w.w-w.z));glass=mix(glass,vec3(.42,.40,.36)*(1.-.75*uN),bl*mid*.8);
  float sh=clamp(1.-D.y/.22,0.,1.)*.6+clamp(1.-d.x/.14,0.,1.)*.35;glass*=1.-sh*mid*(st==3.?.3:1.);
@@ -218,7 +268,25 @@ export function snowy(m,k,key){m.onBeforeCompile=s=>{s.uniforms.uSn=U.snow;s.ver
 export const vcMat=snowy(new THREE.MeshLambertMaterial({vertexColors:true}),.62,'vc');export const vcMat2=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide});
 export const railMat=new THREE.MeshStandardMaterial({vertexColors:true,metalness:.55,roughness:.42});
 // rp = (across the head -1..1, height under the rail top, metres along). switches.js rails have none: zeros, all running band
-railMat.onBeforeCompile=s=>{s.uniforms.uW=U.wet;s.uniforms.uSn=U.snow;s.vertexShader='attribute vec3 rp;varying vec3 vRp;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvRp=rp;');
+// Give the rails and ballast their own response to the existing cab beam.
+// Use the original attenuation on track only, scaled to 2/3 near the cab,
+// 1/3 at 150 m and 1/10 at 300 m. Keep vertical scenery out of this boost.
+export function trackBeam(s){
+  s.uniforms.uTrackNight=U.night;
+  const spot='getSpotLightInfo( spotLight, geometryPosition, directLight );';
+  const lights=THREE.ShaderChunk.lights_fragment_begin.replace(spot,`
+    if(uTrackNight>.99){
+      float metres=distance(spotLight.position,geometryPosition);
+      float gain=.67-.34*smoothstep(80.,150.,metres)-.23*smoothstep(150.,300.,metres);
+      spotLight.color*=gain*(700./6.);
+      spotLight.decay=1.;
+      spotLight.distance=420.;
+    }
+    ${spot}`);
+  s.fragmentShader='uniform float uTrackNight;\n'+s.fragmentShader.replace('#include <lights_fragment_begin>',lights);
+}
+import{railGlint}from'./wet_signal.js';
+railMat.onBeforeCompile=s=>{trackBeam(s);railGlint(s);s.uniforms.uW=U.wet;s.uniforms.uSn=U.snow;s.vertexShader='attribute vec3 rp;varying vec3 vRp;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvRp=rp;');
   s.fragmentShader='uniform float uW,uSn;varying vec3 vRp;\n'+s.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
 float shine=smoothstep(.36,.46,diffuseColor.r)*(1.-smoothstep(.55,.9,abs(vRp.x)));
 if(diffuseColor.r>.4)diffuseColor.rgb=mix(vec3(.2,.125,.08),diffuseColor.rgb,shine);

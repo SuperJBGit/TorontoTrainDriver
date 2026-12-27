@@ -24,8 +24,8 @@ export const styles={
  'spadina':S('#a8956a','#6f6144',WH,'#1f1d1b',{painted:'#2b2620',deck:'#2e2a26',floor:'#b9b3a6'}),
  'st-george':S('#8fa89a','#2f4a3f','#e6ece6','#7f978a',{painted:'#1a211d',deck:'#2e2a26',floor:'#b9b3a6'}),
  'museum':S('#74452f','#4f2d20','#e39a4c','#d2c6a8',{painted:'#e08a34',deck:'#241d19',floor:'#b8b0a0'}),
- 'queens-park':S('#d5d6d6','#6a98a5','#ffffff','#8d9395',{ceiling:4.34,painted:'#5f8b98',slats:'#151515',ribs:'#3b3b3a',deck:'#2e2a26',floor:'#b9b3a6'}),
- 'st-patrick':S('#9ed0a4','#2f5a48','#dcefdc','#7e8d7d',{ceiling:4.34,painted:'#23302a',slats:'#151515',ribs:'#3b3b3a',deck:'#2e2a26',floor:'#b9b3a6'}),
+ 'queens-park':S('#d6d3cf','#50899c','#ffffff','#8d9395',{ceiling:4.34,wallSub:'COLLEGE STREET',tubeBand:3.8,painted:'#528ca0',slats:'#151515',ribs:'#3b3b3a',deck:'#2e2a26',floor:'#b9b3a6'}),
+ 'st-patrick':S('#a0b4a5','#305442','#dcefdc','#7e8d7d',{ceiling:4.34,platformName:'ST PATRICK',painted:'#1d4335',slats:'#151515',ribs:'#3b3b3a',deck:'#2e2a26',floor:'#b9b3a6'}),
  'osgoode':S('#e3e4e0','#3a3c3c',WH,'#8c9c86',{painted:'#1f2020',deck:'#2e2a26',floor:'#b9b3a6'}),
  'st-andrew':S('#dcdcd8','#1f2121','#d8d8d4','#23302b',{painted:'#1c1c1c',deck:'#2e2a26',floor:'#b9b3a6'}),
  'union':S('#dddcd6','#34373d',WH,'#e8e7e2',{platformLid:3.57,painted:'#2b2b2d',slats:'#e6e5df',deck:'#2c2c2e',floor:'#c4c3bd',thick:.7}),
@@ -38,7 +38,7 @@ export const styles={
  'rosedale':S('#77765c','#77765c','#d6c78c','#b9b4a8',{ceiling:4.05,painted:'#d6c78c'}),
  'summerhill':S('#ddd6cc','#a3222c','#f4eeea','#1f1d1b',{painted:'#8c1f2b',deck:'#2e2a26',floor:'#b9b3a6'}),
  'st-clair':S(YEL,'#2f6b46',YEL,'#1f1d1b',{...was,painted:'#22221f',deck:'#2e2a26',floor:'#b9b3a6'}),
- 'davisville':S('#cdb88f','#cdb88f','#2a2520','#6b3a22',{ceiling:4,painted:'#2a2520'}),
+ 'davisville':S('#cdb88f','#cdb88f','#2a2520','#93642d',{ceiling:4,painted:'#2a2520'}),
  'eglinton':S('#dedcd4','#1f1f1f',WH,'#7a1f26',{painted:'#1f1f1f',deck:'#2e2a26',floor:'#b9b3a6'}),
  'lawrence':S('#ddd6c4','#a01c22','#efe6d2','#d6cdb6',{ceiling:4.4,deck:'#2e2a26',floor:'#b9b3a6'}),
  'york-mills':S('#d6d8d6','#c3cbc8','#1f4350','#9cc4ae',{ceiling:4.28,painted:'#1f4350',deck:'#2e2a26',floor:'#b9b3a6'}),
@@ -46,7 +46,10 @@ export const styles={
  'north-york-centre':S('#eceae6','#3f5a6e',WH,'#e4e2dc',{ceiling:4.3,slats:'#4d7a92',deck:'#2e2a26',floor:'#b9b3a6'}),
  'finch':S('#d2c83e','#3a382a','#e9e27a','#cfcdc6',{ceiling:4.05,slats:'#e4e2da',deck:'#2e2a26',floor:'#b9b3a6'}),
  'kipling':S('#cfcabd','#7a4a30',WH,'#8f8a80',{ceiling:4.05}),
- 'bay':S('#ecebe4','#2f6b46','#ecebe4','#8d8f8c',was),
+ // Line 2 platform lettering only. Keep the full stop names on maps.
+ // Commons: Bay Station Platform, April 27 2026.jpg and Yonge TTC
+ // Subway Station, June 12 2025 (01).jpg.
+ 'bay':S('#ecebe4','#2f6b46','#ecebe4','#8d8f8c',{...was,platformName:'BAY',wallSub:'YORKVILLE'}),
  'bd-st-george':S(GRN,'#2f6b46',GRN,'#898b87',{...was,ceiling:4.26,painted:'#1a211d'}),
  'bd-spadina':S(YEL,'#2b2b2b',WH,'#898b87',was),
  'bathurst':S(GRY,'#2f4f8a',WH,'#898b87',was),
@@ -62,7 +65,7 @@ export const styles={
  'old-mill':S(GRY,'#8f3a2c',GRY,'#898b87',{...was,ceiling:4.2}),
  'royal-york':S('#d9b79c','#2b2b2b','#d9b79c','#898b87',was),
  'islington':S('#aab5bb','#2f4f8a',WH,'#898b87',was),
- 'bd-bloor-yonge':S(YEL,'#2f4f8a',YEL,'#898b87',was),
+ 'bd-bloor-yonge':S(YEL,'#2f4f8a',YEL,'#898b87',{...was,platformName:'YONGE'}),
  'sherbourne':S(GRY,'#2f6b46',WH,'#898b87',was),
  'castle-frank':S('#d9b79c','#8f3a2c','#d9b79c','#898b87',was),
  'broadview':S('#ecebe4','#2b2b2b','#ecebe4','#898b87',was),
@@ -84,7 +87,7 @@ export const styles={
 for(const [kind,looks] of [
  // Queen's Park and St. Patrick are tubular, bored (blogto.com 2016/03, Wikipedia); Yorkdale has a barrel-vaulted
  // glass roof, 183 m long, over the platform (Wikipedia, renewcanada.net); only the 152 m drawn as a station here
- [{roof:'vault',crown:5},['queens-park','st-patrick']],
+ [{roof:'vault',crown:5.518,tubes:true},['st-patrick','queens-park']],
  // painted: the name's colour on the wall; board, line: the hanging boards, black under a yellow line (photos, Wikimedia Commons)
  [{roof:'glass',over:'ribs',skylightLength:182.88,floor:'#b9b7ae',column:'round',post:'#a9aeb0',painted:'#24211c',wall:'#8d877a',board:'#16181a',line:'#d9c51f',bed:0x77604f},['yorkdale']],
  // Museum's columns are replicas of exhibits (ttc.ca, rom.on.ca); drawn as plain round ones
@@ -101,7 +104,7 @@ for(const [kind,looks] of [
  [{column:'between'},['cedarvale','st-clair-west','dupont','spadina','king','queen','tmu','college','wellesley','bloor-yonge','summerhill','st-clair','north-york-centre']],
  // bed: the floor under the track (Wikimedia Commons, "Rosedale TTC platform edges 345243889", "Davisville TTC 5183167254", "Yorkdale TTC Subway Station, September 30 2024 (01)")
  [{back:true,slats:'#d9d2c0',deck:'#4a4640',fascia:'#3a3733',floor:'#8a7a68',bed:'gravel'},['rosedale']],
- [{back:true,slats:'#d8cfba',deck:'#3a342c',fascia:'#2c2723',floor:'#85857f',bed:0x8f8c85},['davisville']],
+ [{back:true,tiledPost:true,thick:.38,slats:'#d8cfba',deck:'#3a342c',fascia:'#2c2723',floor:'#85857f',bed:0x8f8c85},['davisville']],
  // Line 2. Most of its stations have columns between the two tracks and none on the platforms (inferred from
  // Wikipedia on Victoria Park: unlike most Bloor-Danforth stations it has none between the tracks); spacing is an
  // estimate. Victoria Park's roof is a series of beams across the platforms (same page).
@@ -111,16 +114,18 @@ for(const [kind,looks] of [
  [{roof:'smooth',slats:'#dcdad2',deck:'#1d1b19',floor:'#b9b6ad'},['royal-york','jane','runnymede','high-park','dundas-west','lansdowne','dufferin','ossington','christie','bathurst','bay','bd-st-george','bd-spadina','bd-bloor-yonge','sherbourne','castle-frank','broadview','chester','pape','donlands','greenwood','coxwell','woodbine','main-street','islington']],
  [{post:'#1f1d1b'},['royal-york','jane','runnymede','high-park','dundas-west','lansdowne','dufferin','ossington','christie','bathurst','bd-spadina','sherbourne','castle-frank','broadview','chester','pape','donlands','greenwood','coxwell','woodbine','main-street']],
  [{roof:'beams'},['victoria-park']],
- // West Line 2 ceramic walls. Estimated mortar shades, retaining the
+ // Line 2 ceramic walls. Estimated mortar shades, retaining the
  // separate station tile, name and band colours. St. George uses black
  // wall letters on both levels (dispatch/briefs/line1tiles.md).
- [{grout:0xad9482},['royal-york','christie']],
- [{grout:0xb2a67e},['jane','lansdowne']],
- [{grout:0x95a18f},['runnymede','bd-st-george']],
- [{grout:0x999c9b},['dundas-west','bathurst']],
- [{grout:0xbdbdb7},['high-park']],
+ [{grout:0xad9482},['royal-york','christie','castle-frank','greenwood']],
+ [{grout:0xb2a67e},['jane','lansdowne','bd-bloor-yonge','main-street']],
+ [{grout:0x95a18f},['runnymede','bd-st-george','chester','woodbine']],
+ [{grout:0x999c9b},['dundas-west','bathurst','sherbourne','donlands']],
+ [{grout:0xbdbdb7},['high-park','bay','broadview','coxwell']],
  [{mend:'#8f3a2c'},['christie']],
- [{under:'#8ea6c2'},['islington']],
+ // Commons, Islington Station Platform 2023.jpg. Upright pairs in
+ // the blue-grey tile courses, banded piers and a lower middle ceiling.
+ [{grout:0x828f97,tilePair:['#4d6a79','#e9e7d9'],post:'#dfdcd1',collar:'#43658b',centreDrop:.23},['islington']],
  [{art:true},['ossington']],
  // photos of 2023 and 2026, Wikimedia Commons, listed in dispatch/briefs/sheppardblue.md: blue panels among pale ones, white names on the blue
  // photos of 2017 and 2026, listed in dispatch/briefs/pioneerstars.md
@@ -128,6 +133,9 @@ for(const [kind,looks] of [
  [{panels:'#243a66',plate:'#243a66',painted:'#f4f3ee',thick:.62},['sheppard-yonge']],
  // retiled, or with tiles of two kinds: photos of 2012 to 2026, Wikimedia Commons, listed in dispatch/briefs/line2art.md
  [{wall:'#e4e1d8',trim:'#2c2a27',painted:'#2b2927',clouds:[['#8fae6e','#a9bf86','#6f8f4e','#b9a9c4','#b8b43a','#7a6b8f'],['#3f5f9a','#a3202c','#c98a86','#8f8f8a','#4d7a4a','#7fa3bf'],['#9a1a2c','#b03040','#7f1524','#b8b5ae','#c79a9a']]},['dufferin']],
+ // Commons, Pape Station Platform 2022.jpg and Pape TTC Subway
+ // Station, June 24 2025 (02).jpg. Retain the existing picture colours.
+ [{slats:'#282938',deck:'#1b1c23',joint:'#373849',floor:'#aaa79e',letters:WH,thin:true},['pape']],
  [{wall:'#eceae2',trim:'#2c3c8e',painted:'#1f2b63',pictures:['#c7631b','#17120f','#b5872f','#6c7638','#e08a2a','#2b1c12','#8a8f4a']},['pape']],
  // Out of doors but with walls and a roof over the tracks, as photos on Wikimedia Commons show them (listed in dispatch/briefs/coveredhalls.md):
  // only Rosedale and Davisville are open. glazed: windows along part of the walls, metres east of the middle. Shades and sizes are estimates.

@@ -19,14 +19,18 @@ export const brakeDist=(v,u,a=.62)=>Math.max(0,(v*v-u*u)/(2*a))+v*1.6;
 const HOLD=45; // the longest the autopilot waits for the booked time once boarding is over, s
 const DOOR=7; // the end doors sit this far in from the ends of the train, so that much may hang past the platform
 export class Sim{
-  constructor(path,R,kind='up',seed=1){this.path=path;this.R=R;this.t=0;this.k=SPEC[kind];this.len=this.k.len;this.tr=new Train(path,R.start,this.k);this.stopI=1;this.doors=0;this.doorsWant=0;this.atStop=0;this.dwell=0;this.done=false;this.score=1000;this.log=[];this.msg=null;this.over=0;this.departed=false;this.auto=false;this.why=null;this.results=[];this.warnT=0;
+  constructor(path,R,kind='up',seed=1,from=0){
+    // Stop numbers belong to this ride. Keep distances and timetable on the full line.
+    this.from=Number.isInteger(from)&&from>=0&&from<R.stops.length-1?from:0;
+    if(this.from)R={...R,start:R.stops[from][1],stops:R.stops.slice(from)};
+    this.path=path;this.R=R;this.t=this.from?R.stops[0][2]:0;this.k=SPEC[kind];this.len=this.k.len;this.tr=new Train(path,R.start,this.k);this.stopI=1;this.doors=0;this.doorsWant=0;this.atStop=0;this.dwell=0;this.done=false;this.score=1000;this.log=[];this.msg=null;this.over=0;this.departed=false;this.auto=false;this.why=null;this.results=[];this.warnT=0;
     // booked times come with the route data (see tools/lines.py for what is published and what is estimated)
     this.stops=R.stops.map(([name,s,t,a=0,b=0])=>({name,s,t,a:b>a?a:s-this.len*1.1,b:b>a?b:s+this.len*.1}));
     // signals facing us, thinned to real block lengths
     this.sig=[];for(const[s,ref,pos]of R.signals)if(s>R.start+15&&(!this.sig.length||s-this.sig.at(-1).s>90))this.sig.push({s,ref,pos,asp:'G',passed:false});
     // a long stretch the map has no signals for (Georgetown to Kitchener): [its last signal, the next one or the end of the line]
-    {const q=[...this.sig.map(g=>g.s),path.len];this.dark=q.map((s,i)=>[s,q[i+1]]).find(([a,b])=>b-a>8000)??null}
-    const L0=Math.max(R.start+2600,(this.sig[3]?.s||0)+this.len+60);this.lead={s:L0,v:0,wait:0,stop:this.stops.findIndex(o=>o.s>L0),off:false,seed}; // train ahead, drives the signals
+    {const q=[...this.sig.map(g=>g.s),path.len];if(this.from)q.unshift(R.start);this.dark=q.map((s,i)=>[s,q[i+1]]).find(([a,b])=>b-a>8000)??null}
+    const L0=Math.max(R.start+2600,(this.sig[3]?.s||0)+this.len+60);this.lead={s:L0,v:0,wait:0,stop:this.stops.findIndex(o=>o.s>L0),off:this.from>0&&L0>=this.stops.at(-1).s,seed}; // train ahead, drives the signals
     this.limits=R.limits.map(([s,m])=>({s,m}));this.signals();this.speeding={t:0,pts:0,worst:0,ep:0};this.fine=0;this.risk=0;this.expo=0;this.rough=0;this.derail=null;this.byAuto=false;this.curves()}
   /** sideways force along the line: k = signed curvature (+ right), c = share absorbed by banking (up to 6 in of superelevation) */
   curves(){const p=this.path,n=Math.ceil(p.len/5)+1,K=this.K=new Float32Array(n),C=this.C=new Float32Array(n);
@@ -59,10 +63,21 @@ export class Sim{
   shut(st){return this.short(st)?this.beyond(st,st.s):[0,0]}
   /** cars with their doors at the platform, the locomotive not counted, with the train's nose at s. Two are enough for a stop to count */
   beside(st,s=this.tr.s){const L=this.len,car=L/this.k.cars,e=this.R?.lead,[a,b]=st.b>st.a?[st.a,st.b]:[st.s-L,st.s],n=x=>Math.ceil(Math.max(0,x-DOOR)/car);return Math.max(0,this.k.cars-(e?1:0)-n(s-(e==='loco'?car:0)-b)-n(a-(s-L+(e==='cab'?car:0))))}
-  /** GO: every part of the train is on a platform longer than it. That is worth full marks wherever the marker is */
+  /** GO: every part of the train is on a platform longer than it. The marker still decides between four and five stars */
   whole(st,s=this.tr.s){return this.k===SPEC.go&&st.b-st.a>this.len&&s<=st.b&&s-this.len>=st.a}
   rate(st){const T=this.tr,L=this.len,e=T.s-st.s,[f0,r0]=this.shut(st),[f,r]=this.beyond(st,T.s),shut=f0+r0,all=this.k.cars-(this.short(st)&&this.R?.lead?1:0),off=Math.min(all-shut,Math.max(0,f-f0)+Math.max(0,r-r0)),q=Math.abs(e)/L;
-    let n=q<=.012?5:q<=.03?4:q<=.07?3:q<=.15?2:1;if(off)n=Math.min(n,off>1?1:2);const whole=n<5&&this.whole(st);if(whole)n=5;return{err:e,off,on:all-shut-off,of:all-shut,all,stars:n,word:off?`${off} car${off>1?'s':''} off the platform`:whole?'Whole train on the platform':['','Way off the marker','Far from the marker','A little far off','Close','Spot on'][n]}}
+    // GO grades the marker first, then each extra car that cannot board.
+    // UP has just three cars and keeps its distance-based scale.
+    const go=this.k===SPEC.go
+    const close=q<=.012
+    let n
+    if(go)n=off?Math.max(1,4-off):close?5:4
+    else{
+      n=close?5:q<=.03?4:q<=.07?3:q<=.15?2:1
+      if(off)n=Math.min(n,off>1?1:2)
+    }
+    const whole=n===4&&this.whole(st)
+    return{err:e,off,on:all-shut-off,of:all-shut,all,stars:n,word:off?`${off} car${off>1?'s':''} off the platform`:whole?'Whole train on the platform':go&&n===5?'At the marker':go?'All planned cars at the platform':['','Way off the marker','Far from the marker','A little far off','Close','Spot on'][n]}}
   limitAt(s){let m=this.limits[0].m;for(const l of this.limits)if(l.s<=s)m=l.m;return m}
   /** limit applies until the whole train has cleared the slower zone */
   get limit(){let m=1e9;for(let i=0;i<this.limits.length;i++){const a=this.limits[i].s,b=this.limits[i+1]?.s??1e9;if(a<=this.tr.s&&b>this.tr.s-this.len)m=Math.min(m,this.limits[i].m)}return m}

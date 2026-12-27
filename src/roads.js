@@ -122,7 +122,52 @@ function medianWall(m,a,b,c,d,previous){
 }
 
 // Tile coordinates and widths are decimetres. Paint curbs into the terrain texture.
-export function paintRoads(g,roads,S,nodes,highways){
+// Under lane paint, once per detailed tile. Keep repairs and tyre paths
+// inside the original asphalt. No extra road mesh, alpha passes or lights.
+export function roadWear(g,roads,S,nodes,highways){
+  if(S<1024)return
+  const scale=S/5000,wear=new Path2D(),patch=new Path2D()
+  let worn=false,repaired=false
+  for(const [type,w,q] of roads){
+    if(type==='s'||type==='v'||w<67)continue
+    const directed=highways?.get(q)?.lanes
+    const count=directed?Math.abs(directed):w>=130?4:2
+    const pitch=directed?10*laneWidth(w/10,directed):w*(count===4?.24:.48)
+    if(pitch<27||pitch>50)continue
+    for(let j=2;j<q.length;j+=2){
+      const x=q[j-2],y=q[j-1],dx=q[j]-x,dy=q[j+1]-y,L=Math.hypot(dx,dy)
+      if(L<90)continue
+      const start=nodes.get(x*16384+y),end=nodes.get(q[j]*16384+q[j+1])
+      // Clear intersections and the curves filleted by bend().
+      const a=start?.n>2?start.w*.65:j>2?bend(q,j-2,w,nodes):0
+      const b=L-(end?.n>2?end.w*.65:j+2<q.length?bend(q,j,w,nodes):0)
+      if(b-a<80)continue
+      const u=dx/L,v=dy/L
+      const stroke=(p,o,s,t)=>{
+        p.moveTo((x+u*s-v*o)*scale,S-(y+v*s+u*o)*scale)
+        p.lineTo((x+u*t-v*o)*scale,S-(y+v*t+u*o)*scale)
+      }
+      const seed=Math.abs((x*73856093^y*19349663^q[j]*83492791^q[j+1])>>>0)
+      for(let lane=0;lane<count;lane++){
+        const centre=(lane+.5-count*.5)*pitch
+        for(const side of [-1,1])stroke(wear,centre+side*7.6,a,b)
+        worn=true
+        if(lane===seed%count&&b-a>150&&(seed>>>7)%3===0){
+          const s=a+20+(b-a-115)*((seed>>>12)%97)/96
+          stroke(patch,centre+(seed%7-3),s,s+24+(seed>>>16)%45)
+          repaired=true
+        }
+      }
+    }
+  }
+  if(worn){g.lineWidth=4.6*scale;g.strokeStyle='rgba(28,28,30,.19)';g.stroke(wear)}
+  if(repaired){
+    const cap=g.lineCap
+    g.lineCap='butt';g.lineWidth=19*scale;g.strokeStyle='rgba(32,33,36,.26)';g.stroke(patch);g.lineCap=cap
+  }
+}
+
+export function paintRoads(g,roads,S,nodes,highways,wear=false){
   const k=S/5000, detail=S>=1024, groups=new Map();
   // Count the junctions first: a corner is rounded only where nothing joins.
   nodes??=new Map();
@@ -167,7 +212,7 @@ export function paintRoads(g,roads,S,nodes,highways){
     stroke(path,detail&&!service?w-6:w,service?'#777571':type==='m'?'#656461':'#515154');
     if(detail&&!service&&w>=75)stroke(path,w-22,type==='m'?'#696866':'#58585a');
   }
-
+  if(detail&&wear)roadWear(g,roads,S,nodes,highways)
 }
 
 // At a shallow fork the two paved widths overlap beyond the junction.

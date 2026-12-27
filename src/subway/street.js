@@ -1,3 +1,5 @@
+import {precast} from './precast5.js'
+import {bed5} from './bed5.js'
 import {farTree,nearTree} from '../fade.js'
 import {tubes,wireHeight,lining,lampX,lampY} from './tube5.js'
 // Line 6 Finch West, and Line 5 Eglinton, out of doors: the avenue with the track down its middle, the stops, wire, signals,
@@ -5,7 +7,7 @@ import {tubes,wireHeight,lining,lampX,lampY} from './tube5.js'
 // Line 5 (out.outdoors says where it has ground) also has long tunnels and underground platforms, drawn here unlit.
 // model() is plain numbers with no drawing library, so that tools/test_street.mjs can measure all of it;
 // streetScene() at the end draws it, with the libraries handed in.
-import {INSET,furnish,shelters} from './tramstops.js'
+import {INSET,furnish,shelters,stopMarker} from './tramstops.js'
 import {park5,replaced} from './park5.js'
 import {profile} from './profile.js'
 import {lampLight} from './light.js'
@@ -61,6 +63,22 @@ function mesh(){
  return {p,n,c,i,tag,quad,tri,lay:[],dim:[],get empty(){return !i.length}}
 }
 
+// TTC Line 5 station banners show dark letters on the pale road side.
+// The passenger side still has a white name on a black fascia.
+const paleStops=new Set(['Sunnybrook Park','Aga Khan Park & Museum',"O'Connor",'Hakimi Lebovic','Golden Mile','Birchmount'])
+export function streetLabels(data){
+ const names=data.stops.map(s=>s.name)
+ const backs=data.id==='5'?names.filter(n=>paleStops.has(n)):[]
+ const rows=names.concat(backs)
+ function row(s){
+  if(!s.wall&&s.hung&&!s.face){
+   const j=backs.indexOf(s.name)
+   if(j!==-1)return names.length+j
+  }
+  return s.stop
+ }
+ return {names,rows,row}
+}
 export function model(data,out){
  const route=profile(data,0),other=profile(data,1),END=route.dist.at(-1)
  const [O0,O1]=out.origin
@@ -370,18 +388,19 @@ export function model(data,out){
  const lit=l=>state[l.crossing][l.kind]===l.aspect
  // ---- name signs: a face is four corners as its reader sees them, bottom left first, going round anticlockwise
  const signs=[]
- function sign(p,s,x,y,n,w=2.2,h=.5,wall=false,plain=false,out=.04){
+ function sign(p,s,x,y,n,w=2.2,h=.5,wall=false,plain=false,out=.04,marker=false){
   const q=at(s,x,y)
   // both sides carry the name, each the right way round to who reads it; one on a wall has one side
   for(const m of wall?[n]:[n,[-n[0],0,-n[2]]]){
    const rx=m[2],rz=-m[0]     // to the reader's right
    const v=(u,t)=>[q[0]+rx*u*w/2+m[0]*out,y+t*h/2,q[2]+rz*u*w/2+m[2]*out]
-   signs.push({stop:p.stop,name:p.name,s,n:m,face:m===n,wall,plain,hung:out>.1,p:[v(-1,-1),v(1,-1),v(1,1),v(-1,1)]})
+   signs.push({stop:p.stop,name:p.name,s,n:m,face:m===n,wall,plain,marker,hung:out>.1,p:[v(-1,-1),v(1,-1),v(1,1),v(-1,1)]})
   }
  }
  for(const p of platforms){
   const len=p.b-p.a
   p.look=HALLS&&LOOK[p.name]||{}
+  p.paleBack=L5&&!p.island&&paleStops.has(p.name)
   p.shelters=p.under?[]:shelters(p,L5);p.shelter=p.shelters[0]??[p.a+len*.2,p.a+len*.8]
 
   for(const d of p.dirs){
@@ -398,6 +417,14 @@ export function model(data,out){
    if(d===p.dirs[0])for(const [e,f] of p.shelters){
     const m=(e+f)/2,[u,v]=p.span(m)
     sign(p,m,p.island?(u+v)/2:v-p.sg*INSET,rail0(m)+HIGH+(L5?2.675:2.8),across(m,p.island?1:-p.sg),2.2,.5,false,false,.14)
+   }
+  }
+  if(!L5&&data.id==='6'){
+   const s=stopMarker(p)
+   if(s!=null){
+    p.marker=s
+    const x=p.span(s)[1]-p.sg*(INSET+.10)
+    sign(p,s,x,rail0(s)+HIGH+2.74,facing(s,1),.52,.16,false,false,.078,true)
    }
   }
   // underground the name is on both walls every 25 m
@@ -796,7 +823,7 @@ export function model(data,out){
     const px=U.p[k*3]-A[0],pz=U.p[k*3+2]-A[2],u=(px*dx+pz*dz)/l/l,x=sg*(px*-dz+pz*dx)/l,v=clamp(u,0,1)
     U.lay.push(x-lerp(xa[0],xb[0],v)-.1,lerp(xa[1],xb[1],v)-.1-x,U.p[k*3+1]-lerp(a.y,b.y,v),lerp(a.s,b.s,u)*(rings&&k>=rings[0]&&k<rings[1]?-1:1))
     // lamps and rails keep their brightness
-    U.dim.push(Math.max(U.c[k*3],U.c[k*3+1],U.c[k*3+2])>.38?0:(rings?-1:1)*(.38+.62*lerp(ends[0],ends[1],v)))
+    U.dim.push(Math.max(U.c[k*3],U.c[k*3+1],U.c[k*3+2])>.38?0:-(rings?.[2]||0)+(rings?-1:1)*(.38+.62*lerp(ends[0],ends[1],v)))
    }
   }
   function inside_(a,b){
@@ -805,28 +832,58 @@ export function model(data,out){
    // At a transition the box must meet the full width of both rims.
    const walls=r=>r.tubeIn||r.tubeOut?[r.o-3.06,3.06]:[-r.side[0].m,r.side[1].m]
    const xa=walls(a),xb=walls(b),bored=a.tubeOut&&b.tubeIn&&!st
+   // Laird approaches and Brentcliffe. Mark only the existing concrete
+   // faces. Leave stations, rails, lights and the circular lining alone.
+   const cast=L5&&!st&&!bored&&mid>=10096&&mid<11112?[]:null
    const flat=(x0,x1,z0,z1,h,colour,kind)=>q(at(a.s,x0,a.y+h),at(a.s,x1,a.y+h),at(b.s,z1,b.y+h),at(b.s,z0,b.y+h),colour,kind)
    const side=(x,z,y0,y1,colour,kind='tunnel')=>q(at(a.s,x,a.y+y0),at(a.s,x,a.y+y1),at(b.s,z,b.y+y1),at(b.s,z,b.y+y0),colour,kind,1,0)
-   if(!bored)flat(xa[0],xa[1],xb[0],xb[1],-.004,TFLOOR,'slab')
+   // The tracks at the Mount Dennis box entrance differ by 8 mm.
+   // Keep the lip below both recessed rails where the street ends.
+   if(!bored){
+    const y=(covered(a.s-.01)?a.y:Math.min(a.y,a.y1))-.004
+    cast?.push([U.p.length/3,4])
+    q(at(a.s,xa[0],y),at(a.s,xa[1],y),at(b.s,xb[1],b.y-.004),at(b.s,xb[0],b.y-.004),TFLOOR,'slab')
+   }
    for(const t of [0,1]){
     const base=U.p.length/3
     const p=t?a.o:0,r=t?b.o:0,ya=t?a.y1:a.y,yb=t?b.y1:b.y
     const lane=(u,v,h,colour,kind)=>q(at(a.s,p+u,ya+h),at(a.s,p+v,ya+h),at(b.s,r+v,yb+h),at(b.s,r+u,yb+h),colour,kind)
-    if(bored)lane(-2.12,2.12,-.004,TFLOOR,'slab')
-    lane(-1.3,1.3,.001,TBED,'slab')
+    if(bored)bed5(U,at,a,b,quality,t,t?1:-1)
+    else{cast?.push([base,2,t]);lane(-1.3,1.3,.001,TBED,'slab')}
+    if(L5&&st&&!bored){
+     // Only the existing station lane takes the continuous slab pattern.
+     // The normal of this upward quad is already positive. Its four
+     // corners are left/right on row a, then right/left on row b.
+     while(U.dim.length<base){U.lay.push(0,0,0,0);U.dim.push(0)}
+     for(let i=0;i<4;i++){
+      const x=i===0||i===3?-1.3:1.3
+      U.lay.push(x,-x,x,i<2?a.s:b.s);U.dim.push(13)
+     }
+    }
     for(const e of [-.7525,.7525]){lane(e-.045,e+.045,.018,RAIL,'rail');lane(e-.11,e+.11,.01,GROOVE,'rail')}
     const w=p+.18*Math.sin(a.s*Math.PI/40),z=r+.18*Math.sin(b.s*Math.PI/40)
     const ha=L5?wireHeight(a.s):WIRE,hb=L5?wireHeight(b.s):WIRE
-    q(at(a.s,w,ya+ha),at(a.s,w,ya+ha+.025),at(b.s,z,yb+hb+.025),at(b.s,z,yb+hb),WIREC,'wire',1,0)
+    if(!bored)q(at(a.s,w,ya+ha),at(a.s,w,ya+ha+.025),at(b.s,z,yb+hb+.025),at(b.s,z,yb+hb),WIREC,'wire',1,0)
     if(bored){
-     const rings=lining(U,at,a,b,quality,t),d=lampX+.1
+     const cap=U.p.length/3,rings=lining(U,at,a,b,quality,t),d=lampX+.1
      lit(base,{s:a.s,y:ya},{s:b.s,y:yb},[p-d,p+d],[r-d,r+d],rings)
+     if(cap<rings[0]){
+      // tube5 emits a small projecting lip then a flat fan quad.
+      // Keep the lip intact. Use one plane across both openings.
+      const row=!a.tubeIn?a:b,[origin,right]=route.axis(row.s)
+      for(let k=cap+4;k<rings[0];k+=8)for(let j=k;j<k+4;j++){
+       const x=(U.p[j*3]-origin.x)*right.x+(U.p[j*3+2]-origin.z)*right.z-row.o*.5
+       U.lay[j*4]=x;U.lay[j*4+1]=-x;U.lay[j*4+2]=U.p[j*3+1]-row.y;U.lay[j*4+3]=row.s
+       U.dim[j]=10.85
+      }
+     }
     }
    }
    if(bored)return
    // the roof, and joints round the bore so that speed shows
    const ring=!st&&Math.floor(a.s/8)!==Math.floor(b.s/8)
    const high=look?.vault||look?.roof
+   cast?.push([U.p.length/3,6])
    if(!high)flat(xa[0],xa[1],xb[0],xb[1],5.95,st?look.ceiling??SCEIL:TCEIL,'tunnel')
    else hallRoof(hall,a,b,xa,xb)
    if(ring)q(at(a.s,xa[0],a.y+5.92),at(a.s,xa[1],a.y+5.92),at(a.s+.3,xa[1],a.y+5.92),at(a.s+.3,xa[0],a.y+5.92),0x34342f,'tunnel')
@@ -841,6 +898,7 @@ export function model(data,out){
      side(x+inx,z+inx,2.45,2.95,ORANGE)
      if(Math.floor(a.s/6)!==Math.floor(b.s/6))q(at(a.s,x+inx,a.y+.55),at(a.s,x+inx,a.y+2.45),at(a.s+.09,x+inx,a.y+2.45),at(a.s+.09,x+inx,a.y+.55),JOINT,'tunnel',1,0)
     }else{
+     cast?.push([U.p.length/3,8])
      side(x,z,-.05,5.95,TWALL)
      if(ring)q(at(a.s,x+inx*.6,a.y-.05),at(a.s,x+inx*.6,a.y+5.95),at(a.s+.3,x+inx*.6,a.y+5.95),at(a.s+.3,x+inx*.6,a.y-.05),0x4a4944,'tunnel',1,0)
      side(x+inx,z+inx,1.5,1.68,0x34363a);side(x+inx,z+inx,3.9,3.98,0xb9b6a2)
@@ -849,6 +907,17 @@ export function model(data,out){
     }
    }
    if(!st)lit(from,a,b,xa,xb)
+   // dim stores the material class above the normal 0.38–1 ambient.
+   // The lane is flat at +1 mm so its height slot carries lateral metres.
+   if(cast)for(const [first,kind,t] of cast)for(let k=first;k<first+4;k++){
+    U.dim[k]+=kind
+    if(kind===2){
+     const row=U.lay[k*4+3]<mid?a:b
+     const [p,r]=route.axis(row.s)
+     const x=(U.p[k*3]-p.x)*r.x+(U.p[k*3+2]-p.z)*r.z-(t?row.o:0)
+     U.lay[k*4+2]=x
+    }
+   }
    // two unbroken lines of light down a station's roof
    if(st&&!high)for(const u of [.3,.7]){const x=lerp(xa[0],xa[1],u),z=lerp(xb[0],xb[1],u);flat(x-.18,x+.18,z-.18,z+.18,5.92,LAMP,'light')}
    for(const r of [a,b])if(r.s<.01||r.s>END-.01)q(at(r.s,-r.side[0].m,r.y),at(r.s,r.side[1].m,r.y),at(r.s,r.side[1].m,r.y+6),at(r.s,-r.side[0].m,r.y+6),0x0c0d0e,'end',1,0)
@@ -902,15 +971,21 @@ export function model(data,out){
    const sunk=!a.street||!b.street,wide=[[-a.side[0].m,a.side[1].m],[-b.side[0].m,b.side[1].m]]
    const fx=sunk?wide[0]:xa,gx=sunk?wide[1]:xb
    // the slab: rail height, from the one track's rail to the other's
-   const top=(r,x)=>lerp(r.y,r.y1,r.o?clamp(x/r.o,0,1):0)-.004
+   // The two track profiles differ in height on grades. Keep the
+   // slab flat through both running rails and their grooves, taking
+   // the crossfall between them rather than through a railhead.
+   const margin=.7525+.21 // same outside edge as the rubber strips
+   const top=(r,x)=>{
+    return lerp(r.y,r.y1,r.o?clamp((x*Math.sign(r.o)-margin)/(Math.abs(r.o)-2*margin),0,1):0)-.004
+   }
    if(!tube&&lawn(a,b)){
     // Line 5's green track: pale edges, ribbed rubber along the rails, grass between
     const cut=o=>{const l=Math.min(0,o),h=Math.max(0,o),e=.7525,w=.21;return [l-SLAB_E,l-SLAB_E+.32,l-e-w,l-e+w,l+e-w,l+e+w,h-e-w,h-e+w,h+e-w,h+e+w,h+SLAB_E-.32,h+SLAB_E]}
     const u=cut(a.o),v=cut(b.o)
     for(let m=0;m<11;m++)band(M,a,b,u[m],u[m+1],v[m],v[m+1],top,m%10===0?KERBC:m&1?LAWN[Math.floor(hash(Math.floor(a.s/12),m)*3)]:RUBBER,'slab')
    }else if(!tube)for(let m=0;m<3;m++){
-    const u=(x,i)=>lerp(x[0],x[1],i/3)
-    band(M,a,b,u(fx,m),u(fx,m+1),u(gx,m),u(gx,m+1),top,sunk?FLOORC:SLAB,'slab',seg?1:.94)
+    const u=(x,r,i)=>i===0?x[0]:i===3?x[1]:i===1?Math.min(0,r.o)+margin:Math.max(0,r.o)-margin
+    band(M,a,b,u(fx,a,m),u(fx,a,m+1),u(gx,b,m),u(gx,b,m+1),top,sunk?FLOORC:SLAB,'slab',seg?1:.94)
    }
    if(a.street&&b.street)for(const i of [0,1]){
     // the kerb face down to the road, pale along its top
@@ -1233,7 +1308,7 @@ export function model(data,out){
    furnish(p,{at,rail:rail0,high:HIGH,M,U},L5)
   }
   // ---- posts of the name signs
-  for(const v of c.signs)if(v.face&&!v.wall&&!v.hung){
+  for(const v of c.signs)if(v.face&&!v.wall&&!v.hung&&!v.marker){
    quad=platforms.some(p=>p.tube&&p.stop===v.stop)?U.quad:M.quad
    const [a,b,,e]=v.p,y=rail0(v.s)+HIGH
    for(const u of [.12,.88]){const x=lerp(a[0],b[0],u)-v.n[0]*.04,z=lerp(a[2],b[2],u)-v.n[2]*.04;beam([x,y,z],[x,a[1],z],.06,IRON,'sign')}
@@ -1499,31 +1574,108 @@ export function streetScene(T,lib,scene,camera,data,out,signal){
  // Caledonia's skylight, the only blue this pale in there (daylight in looks5.js), takes the sky's colour as it gets dark
  // and each lamp in the tunnels lights the walls round it (lit(), above); in a mesh without lamps lay and dim read as 0
  const eyeS={value:0}   // how far along the line the eye is
+ const liningMap=out.outdoors?precast(T,scene.userData.quality===2):null
  under.onBeforeCompile=s=>{
+  s.uniforms.uCast={value:liningMap}
   s.vertexShader='attribute vec4 lay;attribute float dim;varying vec4 vLay;varying float vDim;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvLay=lay;vDim=dim;')
   const high=scene.userData.quality>1
-  // Negative dim marks round tunnels. Only their lining uses negative
-  // chainage for 1.5 m joints. Reuse lay and dim without an extra mesh.
-  const seams=scene.userData.quality>0
+  // Negative dim stores the track (-2 or -4) and ambient intensity.
+  // Negative chainage marks the curved lining alone. No extra mesh.
+  // The same stain, paired plates and clips cross the tube/box join.
+  const slab=`   float grain=texture2D(uCast,vec2(x*.127+y*.16,z/14.)).r;
+   diffuseColor.rgb*=.77+.36*grain;
+   if(y>-.001&&y<.003&&abs(x)<.58){
+    float pat=.5+.25*sin(z*1.63+4.*x)+.25*sin(z*3.3-5.*x);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.45,.414,.36),pat*.64);
+   }
+   // Paired plates and steel clips at two-thirds of a metre. Draw the
+   // pattern on the slab to avoid thousands of subpixel triangles.
+   float rx=abs(abs(x)-.7525);
+   if(abs(y-.001)<.004 && rx<.23){
+    float width=clamp(fwidth(z),.01,.32);
+    float edge=abs(fract(z*1.5)-.5)*.666667;
+    float plate=1.-smoothstep(.102-width*.5,.102+width*.5,edge);
+    float clip=step(.115,rx)*(1.-step(.185,rx))*(1.-smoothstep(.035,.055+width,edge));
+    diffuseColor.rgb*=1.-.89*plate+.21*clip;
+   }`
   let after=`if(vDim!=0.){
  vec3 n=vec3(0.),v=n;
  float z=abs(vLay.w),h=(vDim<0.?${lampY.toFixed(2)}:4.42)-vLay.z;
- ${high?'vec3 pt=vec3(vLay.x,vLay.z,z);n=normalize(cross(dFdx(pt),dFdy(pt)));v=vec3((vLay.y-vLay.x)*.5,2.45-vLay.z,uEyeS-z);if(dot(n,v)<0.)n=-n;v=normalize(v);':''}
+ ${high?'float py=(vDim>1.5&&vDim<3.5||vDim>11.5)?.001:vLay.z;vec3 pt=vec3(vLay.x,py,z);n=normalize(cross(dFdx(pt),dFdy(pt)));v=vec3((vLay.y-vLay.x)*.5,2.45-py,uEyeS-z);if(dot(n,v)<0.)n=-n;v=normalize(v);':''}
+if(vDim< -1.5){
+  float x=(vLay.x-vLay.y)*.5, y=vLay.z;
+  bool left=vDim< -3.5;
+  float walk=left?1.:-1.,dx=-walk*2.12-x;
+  float dim=-vDim-(left?4.:2.);
+  if(vLay.w<0.){
+   float a=atan(x,y-2.05);
+   vec3 d=texture2D(uCast,vec2(a*.15915494+.5,z/9.)).rgb;
+   diffuseColor.rgb=vec3(.405,.356,.287)*d.r*d.r*1.72;
+   ${high?'n=normalize(n+(d.g-.5)*vec3(cos(a),-sin(a),0.)+(d.b-.5)*vec3(0.,0.,1.));':''}
+  }else if(y<1.2){
+   ${slab}
+  }
+  // Soft pools on the pipe side. Reduce brightness slowly in the distance.
+  float side=smoothstep(-2.5,2.5,-walk*x);
+  float falloff=1.-.24*smoothstep(25.,165.,abs(uEyeS-z));
+  float pool=.5+.5*cos(z*1.04719755);
+  vec3 localLight=lampLight(vec2(dx,100.),h,z,6.,1.1,false,n,v);
+  float ambient=max(.50,dim)*(.79+.21*side)*(1.+pool*(.12+.14*side));
+  diffuseColor.rgb*=falloff*(ambient+vec3(.27,.25,.22)*localLight/(1.+localLight));
+  diffuseColor.rgb=min(diffuseColor.rgb,vec3(.71,.68,.61));
+ }else if(vDim>1.5){
+  float part=2.*floor(vDim*.5),ambient=vDim-part;
+  bool lane=part==2.||part==12.;
+  float x=lane?vLay.z:(vLay.x-vLay.y)*.5,y=lane?.001:vLay.z;
+  if(lane){
+   float side=x<0.?0.:7.;
+   float stain=.42+.07*sin((z+side)*.43)+.04*sin((z+side)*.16);
+   diffuseColor.rgb=mix(vec3(.373,.275,.205),vec3(.416,.389,.342),min(1.,abs(x)/stain));
+   ${slab}
+  }else{
+   // Cast walls have formwork joints instead of circular segment marks.
+   // Across the end face chainage is constant. Sample its height and width.
+   float u=part>=8.?y:x,w=part==10.?x:z;
+   float grain=texture2D(uCast,vec2(u*.116+w*.031,w*.078-u*.021)).r;
+   float joint=smoothstep(.015,.05+min(.16,fwidth(w)),abs(fract(w*.25+.5)-.5)*4.);
+   diffuseColor.rgb=(part==4.?vec3(.346,.317,.277):part==6.?vec3(.246,.226,.197):vec3(.387,.350,.295))
+                     *(.78+.3*grain)*(.87+.13*joint);
+  }
+  // The open station bed has its full platform fill. The headwall has no
+  // longitudinal lamp strip. Let the far end recede as in the adjoining tubes.
+  if(part!=12.){
+   float fade=1.-.34*smoothstep(24.,148.,abs(uEyeS-z));
+   if(part==10.)diffuseColor.rgb*=ambient*.44*fade;
+   else{
+    // Restore the 1.4 m pools on the existing twelve-metre lamp centres.
+    // Preserve daylight and station spill in the last 24 m of the box.
+    vec3 lamps=lampLight(vec2(-vLay.x,vLay.y),4.42-y,z,12.,.7,false,n,v);
+    float spill=clamp((ambient-.38)/.62,0.,1.);
+    float fill=mix(part<=4.?.256:.226,1.,spill);
+    diffuseColor.rgb*=mix(fade,1.,spill)*(fill+vec3(.84,.80,.72)*lamps);
+    diffuseColor.rgb=min(diffuseColor.rgb,vec3(.71,.68,.61));
+   }
+  }
+ }else{
  diffuseColor.rgb*=abs(vDim)+vec3(1.05,1.,.9)*lampLight(vec2(-vLay.x,vLay.y),h,z,12.,.7,false,n,v);
- ${seams?`if(vLay.w<0.){
-  float edge=abs(fract(z/1.5+.5)-.5)*1.5,blur=clamp(fwidth(z),.006,.3);
-  diffuseColor.rgb*=1.-.44*(1.-smoothstep(.009,.022+blur,edge))*(1.-smoothstep(.05,.25,blur));
-  ${high?'float d=max(0.,abs(mod(z+6.,12.)-6.)-.7);float glow=max(0.,1.-8.*(d*d+h*h));diffuseColor.rgb+=vec3(.40,.41,.40)*glow*glow;':''}
- }`:''}
+ }
  }`
 
   if(lib.U){s.uniforms.uN=lib.U.night;s.uniforms.uS=lib.U.sky;after+='if(vColor.b>.985&&vColor.r<.85)diffuseColor.rgb=mix(diffuseColor.rgb,uS,uN);'}
-  s.uniforms.uEyeS=eyeS;s.fragmentShader=lampLight(scene.userData.quality)+'varying vec4 vLay;varying float vDim;uniform float uN,uEyeS;uniform vec3 uS;\n'+s.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\n'+after)
+  s.uniforms.uEyeS=eyeS;s.fragmentShader=lampLight(scene.userData.quality)+'uniform sampler2D uCast;varying vec4 vLay;varying float vDim;uniform float uN,uEyeS;uniform vec3 uS;\n'+s.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\n'+after)
  }
  // ---- the names, all on one sheet (and a second, wider lettered, for the walls of stations underground)
- const names=data.stops.map(s=>s.name),H_=64
- const sheet=lib.canvasTex(512,H_*names.length,g=>{
-  names.forEach((n,i)=>{g.fillStyle='#14171c';g.fillRect(0,i*H_,512,H_);g.fillStyle=data.colour??'#8a999a';g.fillRect(0,i*H_+H_-8,512,8);g.fillStyle='#fff';g.textAlign='center';g.textBaseline='middle';let px=40;do g.font=`600 ${px--}px "Segoe UI",Arial,sans-serif`;while(g.measureText(n).width>488);g.fillText(n,256,i*H_+28)})
+ const {names,rows:labels,row:labelRow}=streetLabels(data),H_=64
+ const sheet=lib.canvasTex(512,H_*labels.length,g=>{
+  labels.forEach((n,i)=>{
+   const pale=i>=names.length
+   g.fillStyle=pale?'#e6e8e8':'#14171c';g.fillRect(0,i*H_,512,H_)
+   if(!pale){g.fillStyle=data.colour??'#8a999a';g.fillRect(0,i*H_+H_-8,512,8)}
+   g.fillStyle=pale?'#37383b':'#fff';g.textAlign='center';g.textBaseline='middle'
+   let px=pale?34:40
+   do g.font=(pale?'500 ':'600 ')+(px--)+'px "Segoe UI",Arial,sans-serif';while(g.measureText(n).width>488)
+   g.fillText(n,256,i*H_+(pale?32:28))
+  })
  })
  const signMat=new T.MeshBasicMaterial({map:sheet})
  const looks=data.id==='6'?LOOKS6:out.outdoors?LOOKS:{},WX=450,WY=120
@@ -1605,7 +1757,8 @@ export function streetScene(T,lib,scene,camera,data,out,signal){
   for(const [list,mat,name] of [[c.signs.filter(s=>!s.wall),signMat,'signs'],[c.signs.filter(s=>s.wall),wallMat,'wallsigns']])if(list.length){
    const p=[],uv=[],idx=[]
    list.forEach((s,i)=>{
-    const v1=1-s.stop/names.length,v0=1-(s.stop+1)/names.length
+    const r=labelRow(s),count=s.wall?names.length:labels.length
+    const v1=1-r/count,v0=1-(r+1)/count
     for(const q of s.p)p.push(...q)
     const u0=s.plain?.5:0,u1=s.wall&&!s.plain?.5:1;uv.push(u0,v0,u1,v0,u1,v1,u0,v1);const o=i*4;idx.push(o,o+1,o+2,o,o+2,o+3)
    })
@@ -1669,7 +1822,7 @@ export function streetScene(T,lib,scene,camera,data,out,signal){
   const r=W.rowAt(v),[,x]=W.route.axis(r.s),l=-r.side[0].m,h=r.side[1].m
   cap.position.set(...W.at(r.s,(l+h)/2,r.y+2.95));cap.scale.set(h-l,6,1);cap.rotation.y=Math.atan2(x.z,-x.x)
  }
- signal?.addEventListener('abort',()=>{if(cap){scene.remove(cap);cap.geometry.dispose();cap.material.dispose()}for(const g of chunks.values())free(g);chunks.clear();for(const v of [lamp,post,disc,bar,flat,solid,paint,metal,lens,under,signMat,sheet,wallMat,wallSheet,treeFar,treeNear])v?.dispose()},{once:true})
+ signal?.addEventListener('abort',()=>{if(cap){scene.remove(cap);cap.geometry.dispose();cap.material.dispose()}for(const g of chunks.values())free(g);chunks.clear();for(const v of [lamp,post,disc,bar,flat,solid,paint,metal,lens,under,liningMap,signMat,sheet,wallMat,wallSheet,treeFar,treeNear])v?.dispose()},{once:true})
  // one of each kind of thing a chunk may hold, for the first picture (warm.js)
  const flatOne=new T.BufferGeometry();flatOne.setAttribute('position',new T.Float32BufferAttribute(9,3));flatOne.setAttribute('uv',new T.Float32BufferAttribute(6,2))
  const kinds=[[lamp,solid,{shade:true}],[lamp,paint],[lamp,under],[lamp,metal,{many:true,shade:true}],[disc,lens,{many:true,tint:true}],[flatOne,signMat],...wallMat?[[flatOne,wallMat]]:[]]

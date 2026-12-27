@@ -35,6 +35,8 @@ export class MiniMap{
     g.fillStyle=C.bg;g.fillRect(0,0,PX,PX);g.lineJoin='round';for(const[t,q]of d.a){g.fillStyle=C[t]||C.bg;run(q,2,k,1);g.fill()}
     for(const t of['v','s','m','M']){g.strokeStyle=t==='v'?C.w:C[t];for(const[u,w,q]of d.r)if(u===t){g.lineWidth=Math.max(t==='s'?.7:1.3,w*k);run(q,2,k);g.stroke()}}
     g.fillStyle=C.b;for(const b of d.b){run(b[3],2,k,1);g.fill()}
+    // Original ground outlines retained when a whole building moves to skyline.json.
+    if(d.bh)for(const q of d.bh){run(q,2,k,1);g.fill()}
     g.strokeStyle=C.rail;g.lineWidth=.8;for(const r of d.k){run(r[1],3,k/10);g.stroke()}
     t.md=null;return t.pic=c}
   /** Both lake shores are inside the extended map. Colour only mapped water. */

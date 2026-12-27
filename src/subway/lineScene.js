@@ -1,4 +1,11 @@
-import {metroPower,trackbed,openbed,bore,concrete,portal} from './infrastructure.js'
+import {division} from './boxwall.js'
+import {styles as finishes} from './lines/styles.js'
+import {partition,lining,tubeEnd} from './university.js'
+import {museumPosts,MUSEUM_PANEL} from './museum.js'
+import {powerGap} from './wilsonSwitch.js'
+import {sliceLinks} from './line1cross.js'
+import {pocketAt,pocket} from './line2pockets.js'
+import {BRIDGE_FLOOR,BRIDGE_PAD,metroPower,trackbed,openbed,bore,concrete,portal} from './infrastructure.js'
 import {plan,furnish,board,ceiling,shelter,roofEnd,airy,shape,column,star,glasswall,roofAt,stair,blocked,behind} from './stationKit.js'
 import {otherDistance} from './traffic.js'
 import {boarding,carPitch} from './service.js'
@@ -223,6 +230,10 @@ function wide(route,s,{o,run,far},box,quad,span){
   }
  }
  for(const r of [-.7845,.7845])box(centre+r,-.05,s,.09,.17,4,0x807f7b,0x4a3b36,dx)
+ const plan=pocketAt(route,s)
+ if(plan)return pocket(plan,s,span,box,quad,route,railSpan)
+ if(sliceLinks(route,railSpan,s,span,box,quad))return
+ if(division(route,s,span,box,quad,railSpan))return
  const mid=Math.min(Math.abs(o),Math.abs(run))/2
  if(mid>=1.85&&Math.abs(run-o)<.5)box(sg*mid,2.3,s,.24,5.2,.5,0x656965,0x55595a)
 }
@@ -321,36 +332,42 @@ function half(points,at,side){
 // The wall across an end of a station under ground: from side to side and floor to ceiling, open for the driven
 // track and as a dark mouth for the other one, which an oncoming train can leave by.
 // lo, hi: the station's side walls; o: the other track, metres to the right, or null; d: which way the tunnel lies
-function endwall(route,s,d,{lo,hi,height,colour,trim,o},box,quad){
- const z=s+d*1.99
- // the map calls the first metres beyond a platform station too
+function tunnelBeyond(route,s,d){
  let next='station'
  for(let n=1;n<6&&next==='station';n++)next=route.section(s+4*n*d)
+ return next
+}
+function endwall(route,s,d,{lo,hi,height,colour,trim,o,tubes},box,quad){
+ const z=s+d*1.99
+ if(tubes&&o!==null){
+  tubeEnd(z,d,o,quad)
+  return
+ }
+ // the map calls the first metres beyond a platform station too
+ const next=tunnelBeyond(route,s,d)
  const bore=next==='bore',open=air(route,s+4*d),w=bore?BORE:SQUARE,top=bore?5.58:LINTEL
  // the station draws the other track dead straight: where the map has it elsewhere by the end, the mouth takes both
  const real=o===null?null:route.beside?.(z)?.x,stray=real!=null&&Math.abs(real-o)>.6
- const tracks=o===null?[0]:[0,o],far=o===null?[]:stray?[o,real]:[o]
+ const far=o===null?[]:stray?[o,real]:[o]
+ if(bore){
+  tubeEnd(z,d,o,quad,lo,hi,height,stray?real:o)
+ }else{
  const holes=[[-w,w]]
  if(far.length)holes.push([Math.min(...far)-w,Math.max(...far)+w])
  const panel=(a,b,y0,y1,dz,c)=>{if(b-a>.01&&y1-y0>.01)quad([a,y0,z-d*dz],[b,y0,z-d*dz],[b,y1,z-d*dz],[a,y1,z-d*dz],c)}
  const xs=[...new Set([lo,hi,...holes.flat().filter(x=>x>lo&&x<hi)])].sort((a,b)=>a-b)
  for(let i=1;i<xs.length;i++){
   const a=xs[i-1],b=xs[i],mid=(a+b)/2,holed=holes.some(([u,v])=>mid>u&&mid<v)
-  panel(a,b,holed?top:-.49,holed?height:Math.max(height,top),0,colour)
-  if(!holed)panel(a,b,3.2,3.75,.035,trim)
+  // A pair of close tracks shares one lintel. Draw each span once,
+  // including where the two square openings overlap.
+  if(holed){
+   const lip=open?Math.min(height,top):Math.min(top,Math.max(height,4.41))
+   panel(a,b,lip,open?Math.max(height,5.6):Math.max(height,top),0,colour)
+  }else{
+   panel(a,b,-.49,Math.max(height,top),0,colour)
+   panel(a,b,3.2,3.75,.035,trim)
+  }
  }
- // the mouth may be taller than a low ceiling: nothing may be seen over it, neither the sky nor the dark. Under ground
- // the wall comes down only to 4.4 m, over the trains
- const lip=open?Math.min(height,top):Math.max(height,4.41)
- if(open||lip<top)for(const [u,v] of holes)panel(Math.max(lo,u),Math.min(hi,v),lip,open?5.6:top,0,colour)
- // the ring of a bored tunnel, cut at the middle where two stand too close to have a whole one each
- if(bore)for(const x of stray?[0]:tracks){
-  const other=tracks.find(t=>t!==x),mid=other===undefined?null:(x+other)/2
-  portal(z,(a,b,c,e,col)=>{
-   let p=[a,b,c,e].map(q=>[q[0]+x,q[1],q[2]])
-   if(mid!==null)p=half(p,mid,Math.sign(x-mid))
-   for(let i=2;i<p.length;i++)quad(p[0],p[i-1],p[i],p[i],col)
-  })
  }
  // behind the second opening, the start of the other tunnel; a shared box draws its own
  if(o!==null&&!open&&!shared(route,s+4*d)){
@@ -384,12 +401,14 @@ export function slice(route,s,styles,box,quad,sign,names,exit,edge,kit){
  const bed=st?.outside?styles[st.look]?.bed??null:null,slab=typeof bed==='number'?bed:null
  if(gravel||bed==='gravel')openbed(s,box,quad)
  else{
-  box(0,-.49,s,6,.2,4,slab??(lit?0x635f5a:0x292d31))
-  trackbed(s,lit,box,0,false,slab)
+  const deck=!st&&type==='bridge'
+  box(0,-.49,s,6,.2,4,deck?BRIDGE_FLOOR:slab??(lit?0x635f5a:0x292d31))
+  trackbed(s,lit,box,0,false,deck?BRIDGE_PAD:slab)
  }
  const two=st||open||type==='bore'?null:shared(route,s)
  const span=two&&railSpan(route,s,two.run)
- metroPower(route.id,s,st,span,box)
+ const gap=+route.id===1&&open&&!route.stops[0].index&&powerGap(s-2,s+2)
+ metroPower(route.id,s,st,span,box,gap)
  // Simple retaining walls until the outdoor city tiles are connected.
  if(!route.out&&(st?.outside||(!st&&(type==='open'||type==='bridge')))){
   const other=st?(st.side==='left'?-1:1)*(st.platform==='centre'?1:-1)*st.gap:0
@@ -407,7 +426,25 @@ export function slice(route,s,styles,box,quad,sign,names,exit,edge,kit){
  if(!st){
   if(open&&route.id==='1')roofEnd(route,styles,s,box,quad,kit)
   if(type==='bore'){
-   bore(s,box,sheer,{side:inner(route,s),warm:aged(route,s)})
+   const side=inner(route,s),lamps={side,warm:aged(route,s)}
+   // The mapped axes near Sherbourne come within 3.94 m. Taper the
+   // neighbouring shoulder of the lining only, retaining the lamp face,
+   // walkway and rail positions. Meet the next slice at the same offset.
+   const tight=side&&route.stops.some(st=>st.name==='Sherbourne'&&Math.abs(st.s-s)<800)&&Math.abs(passing(route,s)??Infinity)<4.65
+   if(tight){
+    const inset=z=>Math.max(0,4.37-Math.abs(passing(route,z)??Infinity))
+    const l=inset(s-2),r=inset(s+2)
+    const lining=([x,y,z])=>{
+     const u=Math.min(1,Math.max(0,(side*x-2.06)/.54))
+     return [x-side*u*(l+(r-l)*(z-s+2)/4),y,z]
+    }
+    const fit=(x,y,z,w,h,len,...rest)=>{
+     // Keep each straight cable and bracket inside the narrower end.
+     const limit=2.58-Math.max(l,r)-w/2
+     box(side*x>limit?side*limit:x,y,z,w,h,len,...rest)
+    }
+    bore(s,fit,(a,b,c,d,col)=>sheer(lining(a),lining(b),lining(c),lining(d),col),lamps)
+   }else bore(s,box,sheer,lamps)
    for(const d of [-1,1])if(route.section(s+4*d)!=='bore'&&!air(route,s+4*d)&&!below(route,s+4*d)){
     // beside a shared box, the ring gives way to the other track's
     const two=shared(route,s+4*d),sg=two&&Math.sign(two.far)
@@ -428,12 +465,16 @@ export function slice(route,s,styles,box,quad,sign,names,exit,edge,kit){
  const side=st.side==='right'?1:-1
  const style=styles[st.look]??{}
  const height=Number(style.ceiling)||5.6
- const floor=style.floor??'#989a96',wall=style.wall??'#d8d5c3'
+ // Museum wall estimate from May and July 2026 photographs, allowing for the tunnel light.
+ const museum=st.name==='Museum'
+ const floor=museum?'#d3c6b4':style.floor??'#989a96',wall=museum?MUSEUM_PANEL:style.wall??'#d8d5c3'
  const trim=style.trim??'#e1be38',post=style.post??'#737474'
  const centre=st.platform==='centre'
- const width=centre?Math.max(1,Math.min(14,st.gap-3.36)):5.9
- const far=1.68+width
- box(side*(1.68+width/2),.41,s,width,1.28,4,floor,0x514f4c)
+ const p=plan(route,st,style,kit),{width,otherWidth,far,a,b,yard}=p.q
+ const dirOut=Math.sign(s-st.s)
+ const end=!st.outside&&!below(route,s+4*dirOut)&&(style.tubes||tunnelBeyond(route,s,dirOut)==='bore')?dirOut:0
+ box(side*(1.68+width/2),.41,s-end*.02,width,1.28,end?3.96:4,floor,0x514f4c)
+ if(end)box(side*(1.68+width/2),.41,s+end*1.95,width,1.27,.06,0x33393f)
  sign(edge,side*1.93,1.079,s,.48,0,4.01,true)
  if(centre&&!st.divided)sign(edge,side*(far-.25),1.079,s,.48,0,4.01,true)
  const second=centre?side*st.gap:-side*st.gap
@@ -445,13 +486,36 @@ export function slice(route,s,styles,box,quad,sign,names,exit,edge,kit){
   }
    // Union: the old island between the tracks, behind its glass wall
    if(!centre&&st.divided)box(second/2,.41,s,st.gap-3.36,1.28,4,floor,0x514f4c)
-   else if(!centre)box(second-side*4.63,.41,s,5.9,1.28,4,floor,0x514f4c)
+   else if(!centre){
+    box(second-side*(1.68+otherWidth/2),.41,s-end*.02,otherWidth,1.28,end?3.96:4,floor,0x514f4c)
+    if(end)box(second-side*(1.68+otherWidth/2),.41,s+end*1.95,otherWidth,1.27,.06,0x33393f)
+   }
   // tracks far apart between two side platforms: a floor between their beds too
   if(!centre&&!st.divided&&st.gap>5)box(second/2,-.49,s,st.gap-5,.2,4,slab??0x292d31)
  }
- const a=centre?-2.6:-st.gap-(st.divided?2.6:7.58),b=centre?st.gap+2.6:far
+ // Trim the station structure behind the concrete face. Leave the
+ // running rails, ties and portal itself in their original coordinates.
+ const structuralBox=box,structuralQuad=quad
+ if(end&&!style.tubes){
+  const plane=s+end*1.88
+  const limit=z=>end*(z-plane)>0?plane:z
+  box=(x,y,z,w,h,l,...rest)=>{
+   const a=limit(z-l/2),b=limit(z+l/2)
+   if(b>a)structuralBox(x,y,(a+b)/2,w,h,b-a,...rest)
+  }
+  const clip=([x,y,z])=>[x,y,limit(z)]
+  quad=(a,b,c,d,...rest)=>structuralQuad(clip(a),clip(b),clip(c),clip(d),...rest)
+ }
+ if(yard!=null){
+  sign(edge,side*(yard-Math.sign(yard)*.25),1.079,s,.48,0,4.01,true)
+  sign(edge,second-side*1.93,1.079,s,.48,0,4.01,true)
+ }
+ // Close the space above a low roof on the station side of the
+ // reveal. Its back meets the slab, without another front panel.
+ if(end&&!style.tubes&&height<4.55)
+  structuralBox(side*(a+b)/2,(height+4.65)/2,s+end*1.925,b-a,4.65-height,.09,0x343a40)
  if(st.divided)glasswall(side*(centre?far-.08:-1.76),s,s-st.s,height,box,quad)
- const p=plan(route,st,style,kit),deck=style.deck??'#a29f95',ds=s-st.s
+ const deck=style.deck??'#a29f95',ds=s-st.s
  // an open cut has its roof over the middle of the platform only
  const roofed=!(st.outside&&style.open==='cut'&&Math.abs(ds)>=40),up=x=>roofAt(st,style,x)
  if(roofed)ceiling(route,st,p,style,s,box,quad)
@@ -466,7 +530,21 @@ export function slice(route,s,styles,box,quad,sign,names,exit,edge,kit){
    for(const d of [-.44*w,.44*w])box(u+d,(up(u+d)+height-drop+w/16)/2,s,.07,up(u+d)-height+drop-w/16,.07,0x333333)
   }
  }else{
+ // The ceramic walls use a continuous four-metre tile grid. Preserve
+ // the full course even when its finish is changed. Cap its exposed
+ // edge with a narrow concrete return outside the train envelope.
+ if(end&&finishes[st.look]?.grout){
+  box=structuralBox;quad=structuralQuad
+  for(const [x,dir] of [[a,1],[b,-1]])
+   box(side*(x+dir*.015),(height-.49)/2,s+end*2.025,.34,height+.49,.05,0x343a40)
+ }
+ if(style.tubes)lining(st,p,style,s,kit?.quality??2,quad)
  for(const [x,dir] of [[a,1],[b,-1]]){
+  if(x===yard)continue
+  if(style.tubes){
+   if(s%16===0)sign(names[st.index],side*(x+dir*(style.tubeBand?.24:.145)),style.tubeBand?3.93:3.395,s,style.tubeBand?1.92:2.4,side*dir*Math.PI/2)
+   continue
+  }
   const u=side*(x+dir*.12)
   // from under the track beds, so that nothing shows past its foot
   // a covered hall out of doors has stretches of windows, where no name, poster or stair is
@@ -484,28 +562,55 @@ export function slice(route,s,styles,box,quad,sign,names,exit,edge,kit){
   // Christie's band was mended in red-brown by the stairs after the 1976 fire (Wikipedia, Christie station);
   // which stretch is an estimate
   const mended=style.mend&&p.stairs.some(q=>q.back===side*x&&q.ds*(route.stops[0].index?-1:1)<0&&Math.abs(ds-q.ds)<q.len/2+7)
-  box(u,3.48,s,.05,.55,4,mended?style.mend:trim)
-  // a third, paler tile under the band (Islington: transittoronto.ca; its size here is an estimate)
+  // On the ceramic walls the name strip is about one tile deep.
+  const narrow=style.grout||style.thin,band=narrow?.20:.55
+  if(!museum)box(u,3.48,s,.05,band,4,mended?style.mend:trim)
+  // Secondary strip at Kipling. Height estimated.
   if(style.under)box(u,3.85,s,.04,.14,4,style.under)
   // Ossington Particles: clusters of coloured squares near the stairs on the eastbound platform (Wikipedia, Toronto
   // subway public art). Colours, sizes and places are estimates. Direction 0 of this line runs east.
   if(style.art&&side*x===((route.stops[0].index===0)?p.q.walls[1].x:p.q.walls[0].x))particles(p,side*x,side*dir,s,ds,quad)
-  if(s%16===0&&!behind(p,side*x,ds))sign(names[st.index],u+side*dir*.04,3.48,s,3.9,side*dir*Math.PI/2)
+  if(s%16===0&&!behind(p,side*x,ds))sign(names[st.index],u+side*dir*.04,museum?3.61:3.48,s,museum?2.95:narrow?1.44:3.9,side*dir*Math.PI/2)
   if(style.grid){
    for(const z of [-1,1])box(u,1.63,s+z,.03,2.98,.13,style.grid)
    for(const y of [2.05,3.12])box(u,y,s,.03,.1,4,style.grid)
   }else if(style.grout){
-   // Dundas West TTC platform tiles.JPG and Runnymede TTC tile wall.JPG
-   // on Commons. Estimated upright courses. Four old seam boxes cost
-   // 24 quads per wall. Reuse those faces for the complete joint pattern.
-   const top=3.48-.55/2
+   // Dundas West TTC platform tiles.JPG and Coxwell Station Platform
+   // 2023.jpg (Commons) show aligned horizontal rectangles. Estimate
+   // 400 by 200 mm, using the same 24 faces for each four-metre span.
+   const top=3.48-band/2
    // Keep the joint faces ahead of the wall chord on curves and behind lettering.
    const v=u+side*dir*.003
-   function joint(y,z,h,l){
-    quad([v,y,z],[v,y+h,z],[v,y+h,z+l],[v,y,z+l],style.grout)
+   // Broadview and Islington curve away from the straight panel. Intersect
+   // the local lateral axis with the line between the two joint ends.
+   const curve=st.look==='broadview'||st.look==='islington',a0=curve&&route.pos(v,0,s-2),b0=curve&&route.pos(v,0,s+2)
+   function face(z){
+    if(!curve||z===s-2||z===s+2)return v
+    const [px,,pz]=route.pos(v,0,z),[qx,,qz]=route.pos(v+1,0,z)
+    const dx=b0[0]-a0[0],dz=b0[2]-a0[2]
+    return v+((a0[0]-px)*dz-(a0[2]-pz)*dx)/((qx-px)*dz-(qz-pz)*dx)
    }
-   for(let j=0;j<16;j++)joint(0,s-2+.25*j+.122,top,.006)
-   for(let j=1;j<=8;j++)joint(j*top/9-.003,s-2,.006,4)
+   function joint(y,z,h,l,tint=style.grout,offset=0){
+    const left=face(z)+offset,right=face(z+l)+offset
+    quad([left,y,z],[left,y+h,z],[right,y+h,z+l],[right,y,z+l],tint)
+   }
+   for(let j=0;j<10;j++)joint(0,s-2+.4*j+.097,top,.006)
+   for(let j=1;j<=14;j++)joint(top-j*.2-.003,s-2,.006,4)
+   // Islington. A blue and a cream tile flank a pale blue centre.
+   // Stagger every four courses. Clear the name and span the joint
+   // between adjacent courses, 3 mm in front of it.
+   if(style.tilePair)for(let j=0;j<4;j++)for(let i=0;i<10;i+=5){
+    const z=s-1.7+(i+(j%2)*2)*.4,y=top-j*.8
+    if(j<2&&p.names.some(q=>q.wall.x===side*x&&Math.abs(st.s+q.ds-z)<q.w/2+.3))continue
+    for(const d of [-1,1])joint(y-.396,z+d*.132-.062,.392,.124,style.tilePair[d<0?0:1],side*dir*.003)
+   }
+  }else if(museum){
+   const v=u+side*dir*.003
+   quad([v,1.36,s-2],[v,1.375,s-2],[v,1.375,s+2],[v,1.36,s+2],0x503c36)
+   for(const z of [s-1,s+1]){
+    if(p.names.some(n=>n.wall.x===side*x&&Math.abs(st.s+n.ds-z)<n.w/2))continue
+    quad([v,.14,z],[v,height,z],[v,height,z+.014],[v,.14,z+.014],0x5d4a45)
+   }
   }else for(let j=0;j<4;j++)box(u,1.63,s-1.98+j,.018,2.98,.018,0x827e71)
   // King and College: glazed tiles, each in a shade of its own (photos of 2014 to 2026, Wikimedia Commons; bigger here than they are)
   if(style.mottle)for(let i=0;i<6;i++)for(let j=0;j<5;j++){
@@ -532,31 +637,40 @@ export function slice(route,s,styles,box,quad,sign,names,exit,edge,kit){
  if(!st.outside){
   const two=st.gap>3.35&&st.gap<18
   for(const d of [-1,1])if(!below(route,s+4*d))
-   endwall(route,s,d,{lo:Math.min(side*a,side*b),hi:Math.max(side*a,side*b),height:style.roof==='vault'?style.crown+.1:height,colour:wall,trim,o:two?second:null},box,quad)
+   endwall(route,s,d,{lo:Math.min(side*a,side*b),hi:Math.max(side*a,side*b),height:style.roof==='vault'?style.crown+.1:height,colour:wall,trim,tubes:style.tubes,o:two?second:null},structuralBox,structuralQuad)
  }
  furnish(route,st,p,style,s,kit,box,quad,sign,names)
  for(const u of p.stairs)if(st.s+u.ds>=s-2&&st.s+u.ds<s+2)stair(u,st.s+u.ds,Math.min(up(u.x0),up(u.x1)),wall,trim,deck,box,quad,airy(st,style)&&u.back!==null&&u.back*side<0)
  const x=side*(1.68+width/2)
- if(style.column==='between'){
+ if(style.tubes){
+  partition(st,p,style,s,box,quad,kit?.quality??2)
+ }else if(st.name==='Museum'&&centre){
+  museumPosts(ds,!!route.stops[0].index,x,s,up(x),kit?.quality??2,box,quad)
+ }else if(style.column==='between'){
   // midway to the other track as the map has it, and only where both trains have room
   const o=st.gap>3.35&&st.gap<18?route.beside?.(s)?.x??second:0,u=o/2
   if(s%8===0&&Math.abs(o)>=3.9&&Math.abs(second-u)>=1.9){
-   box(u,(height-.39)/2,s,.3,height+.39,.3,post)
+   // The narrow faces catch less light than the sides facing the platforms.
+   const steel=post==='#1f1d1b'||post==='#3a3632'
+   box(u,(height-.39)/2,s,.3,height+.39,.3,steel?0x373537:post,steel?0x524e49:post)
    box(u,-.2,s,.38,.38,.38,0x434747)
   }
  }else if(roofed&&s%12===0&&!blocked(p,ds)){
-  for(const o of style.pair?[-style.pair,style.pair]:[0])column(style,x+o,s,up(x+o),post,box,quad)
-  if(style.back)column(style,-side*(st.gap+1.68+width/2),s,up(x),post,box,quad)
+  for(const o of style.pair?[-style.pair,style.pair]:[0])column(style,x+o,s,up(x+o),post,box,quad,kit?.quality??2)
+  if(style.back)column(style,-side*(st.gap+1.68+otherWidth/2),s,up(x),post,box,quad,kit?.quality??2)
  }
  // Pioneer Village: star frames over the platform on both sides of its columns. Their size and spacing are estimates;
  // they hang above the exit boards
  if(style.stars&&roofed&&s%4===0&&!blocked(p,ds,2))for(const d of [-1,1])star(x+d*width*.24,s,up(x+d*width*.24),style.stars+((s/4)%2?.12:0),1.05,box,quad)
- if(roofed&&s%32===0&&s%12&&!blocked(p,ds,3.5)){
+ const exitBay=st.name==='Museum'?[-48,0,48].some(a=>Math.abs(ds-a)<2):s%32===0&&s%12
+ if(roofed&&exitBay&&!blocked(p,ds,3.5)){
   // 2.2 m clear above the platform under a low ceiling. The hanger ends above the board, so that it stands in front
   // of no letter
   const y=Math.max(height-1.18,3.41)
-  box(x,(up(x)+y+.15)/2,s,.11,up(x)-y-.15,.1,0x333333)
-  board(exit,x,y,s,2.4,box,sign)
+  for(const u of style.tubes?[x-width/4,x+width/4]:[x]){
+   box(u,(up(u)+y+.15)/2,s,.11,up(u)-y-.15,.1,0x333333)
+   board(exit,u,y,s,2.4,box,sign)
+  }
  }
  if(Math.abs(s-st.s-route.half)<2){
   const marker=st.s+route.half

@@ -137,6 +137,10 @@ export class Approach{
         for(const[w,q]of d){if(w/20+.8<6)continue;for(let i=0;i+5<q.length;i+=3){const a=ox+q[i]/10,b=ox+q[i+3]/10;if((a-e)*(b-e)>0||a===b)continue;const u=(e-a)/(b-a),y=(q[i+2]+(q[i+5]-q[i+2])*u)/10,za=oz-q[i+1]/10,zb=oz-q[i+4]/10,z=za+(zb-za)*u,l=Math.hypot(b-a,zb-za),half=w/20;
               if(z<700||z>1150||this.W.trackDist(e,z)<12)continue;const k=(e+3450)/45;it.frame(e,y,z,(b-a)/l,(zb-za)/l);
               const side=k%2?1:-1;it.box(side*(half+.2),5,0,.2,10,.2,GV);it.box(side*(half-.8),10,0,2.2,.12,.12,GV);it.box(side*(half-1.8),9.9,0,.8,.18,.4,PED);it.lamp(side*(half-1.8),9.75,0);
+              // Reuse the same deck sample and standard as the glow. The regular
+              // lamp bake skips this part of the elevated Gardiner.
+              const tx=(b-a)/l,tz=(zb-za)/l,rise=(q[i+5]-q[i+2])/(10*l),X=side*tz,Z=-side*tx;
+              (it.pools??=[]).push({x:e-X*(half+.2),z:z-Z*(half+.2),y,X,Z,k:2,e:tx*rise,n:-tz*rise,deckOnly:true});
               if(k%11===4){for(const s of[-1,1])it.box(s*(half+.3),3.6,0,.3,7.2,.3,GV);it.box(0,7.2,0,2*half+.9,.3,.3,GV);for(const s of[-.45,.45]){it.box(s*half,6.6,.2,half*.75,2,.08,GRN);it.box(s*half,6.9,.25,half*.5,.22,.01,WHT);it.box(s*half,6.3,.25,half*.6,.22,.01,WHT)}}}}}})}
 }
 export const approach=(root,R,W,paths,cam,getSim)=>new Approach(root,R,W,paths,cam,getSim);

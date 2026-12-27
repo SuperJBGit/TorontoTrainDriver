@@ -115,11 +115,16 @@ function locoArt(em){return atlas(LL,(g,X,Y)=>{
   line(g,X,Y,0,1.46,0,2.56,'rgba(38,48,37,.42)',1.5)
 },em)}
 let M=null;const mats=()=>M??={...Object.fromEntries(['teal','lime','cab'].map(k=>[k,signPaint(coachArt(k),coachArt(k,1),signBoxes(LC,(k==='cab'?[1]:[-1,1]).map(s=>[s*7.55,3.32,3.6,1.12])))('UNION STN')])),loco:paintMat(locoArt(),locoArt(1))};
-export function goNight(v){if(M)for(const k in M){const t=M[k].userData.to;t?t.night(v):M[k].emissiveIntensity=v}}
+export function goNight(v){if(M)for(const k in M){const t=M[k].userData.to;t?t.night(1.85*v):M[k].emissiveIntensity=v}}
 // ---------- coach and cab car
-// lozenge section: tapered lower deck, full width at the intermediate level, tumblehome upper deck and rounded roof
+// BiLevel coach. Retain the original section at the CEM cab transition.
 const HALF=[[.42,1.27],[.62,1.34],[2.12,1.5],[3.12,1.5],[4.22,1.34],[4.57,1.10],[4.79,.92],[4.85,0]],
   FHALF=[[.42,1.28],[2.12,1.5],[3.12,1.5],[4.22,1.34],[4.79,.92],[4.85,0]];
+// GO 2200: the straight upper wall meets a short bevel under a broad
+// crown. The lower roof over each truck has squarer corner panels.
+// Half widths are estimates. Keep the middle window and door bands fixed.
+const CROWN=[[4.22,1.34],[4.57,1.265],[4.79,1.08],[4.85,0]],
+  FLATEND=[[.42,1.36],[.62,1.39],[2.12,1.5],[3.12,1.5],[4.22,1.41],[4.57,1.355],[4.79,1.22],[4.85,0]];
 // GO 300 at Agincourt and GO 322. Vertical lower face, planar windshield rake,
 // clipped top corners and a short, nearly flat white cap.
 const NOSE=2.4,CRAKE=[[.42,.06],[2.12,0],[2.62,0],[4.58,.59],[4.85,.63]];
@@ -129,9 +134,11 @@ function coachBody(cab,lv){const yb=z=>cab&&z<-6.9?tab([[-L,1.26],[-L+1.5,1.04],
    yt=z=>tab([[-L,cab?4.65:4.3],[-L+1.6,cab?4.66:4.42],[-7.2,4.85],[7.2,4.85],[L,4.3]],z),k=z=>cab?Math.max(0,(-L+NOSE-z)/NOSE):0;
   return{len:LC,half:lv===2?FHALF:HALF,stations:[-L,...cab?[-L+1.6,-L+NOSE]:[-L+1.6],-7.9,-7.2,-6.9,6.9,7.2,7.9,L].sort((a,b)=>a-b),
     hy:(z,t)=>t<1.8?yb(z)+(t-.42)/1.38*(1.8-yb(z)):t>3.05?3.05+(t-3.05)/1.8*(yt(z)-3.05):t,wx:(z,t)=>{
-      if(!cab||z>=-L+1.6)return 1;
       const w=tab(lv===2?FHALF:HALF,t);
-      return w?1+(tab(CEMWIDTH,t)/w-1)*(1-(z+L)/1.6):1;
+      if(!w)return 1;
+      if(cab&&z<-7.2)return z>=-L+1.6?1:1+(tab(CEMWIDTH,t)/w-1)*(1-(z+L)/1.6);
+      const side=t>4.22?tab(CROWN,t):w,run=Math.max(0,Math.abs(z)-7.2)/(L-7.2);
+      return (side+(tab(FLATEND,t)-side)*run)/w;
     },dz:(z,t)=>cab?(tab(CRAKE,t)+.115)*k(z):0,
     holes:lv?[]:coachHoles(cab),ceil:4.3,lining:C('#a99f87'),glassCol:[.015,.05,.045,.42]}}
 /** a roof air conditioning unit */
@@ -167,6 +174,42 @@ function coachEnd(o,body,g,dir,lv,paint){
       g.rod([s*.78,1.35,z+.05*dir],[s*1.15,1.35,z+.05*dir],.018,STEEL,4);
       panel(.95*s,1.12*s,1.09,1.21,.019,s*dir<0?C('#b41a1a'):C('#efb530'));
     }
+  }
+}
+// Brampton side views of GO 655 (2017) and 325 with 2200 (2025).
+// Estimated transverse bolsters above the spring seats. The close model
+// follows each truck pivot. Overlap the body for roll and vertical curves.
+// GO BiLevel wheels have 33 inch treads. Metro review of MxV reports,
+// NTSB docket document 15068426, p. 47. Use the same radius at every LOD.
+const COACH_RADIUS=33*.0254/2
+function goBogies(k,lv,z,r,wb,mp=false){
+  for(const s of[-1,1]){
+    bogie(k,s*z,{r,wb},lv)
+    if(lv)k.box(0,mp?1:.93,s*z,2.24,mp?.48:.4,.78,DARK,'Y')
+  }
+  // Side-bearing channels are outboard of the wheel flanges. The top
+  // rail follows the body. Sloping cheeks, dampers and axle seats turn
+  // with the truck. Heights estimated from GO 655 and 2200 at Brampton.
+  const seat=mp?1.075:.895,top=mp?1.22:1.075
+  for(const end of [-1,1])for(const side of [-1,1]){
+    const x=side*1.09
+    k.box(x,(seat+top)/2,end*z,.30,top-seat,2*wb+1.05,INK,'Y')
+    if(lv)k.box(x,seat-.125,end*z,.21,.27,2*wb+.52,DARK,'Y')
+  }
+  if(!lv){
+    const t=k.truck
+    for(const side of [-1,1]){
+      const x=side*1.055
+      t.box(x,seat-.054,0,.19,.132,2*wb+.58,DARK,'Y')
+      for(const d of [-1,1]){
+        t.box(x,(seat+r+.25)/2,d*wb,.24,seat-r-.25,.56,INK,'Y')
+        t.box(x,seat-.114,d*(wb-.39),.21,.18,.19,GREY,'Y')
+        t.rod([side*1.18,r+.13,d*.62],[side*1.18,seat-.05,d*.90],.055,GREY,5)
+        if(mp)t.rod([side*1.14,r+.30,d*wb],[side*1.14,seat-.02,d*wb],.108,DARK,7)
+      }
+    } // one shared frame, instanced on both pivots
+    t.box(0,mp?.974:.949,0,2.28,mp?.346:.406,.72,DARK,'Y')
+    if(mp)t.box(0,1.194,0,2.42,.204,.97,INK,'Y')
   }
 }
 function coachBuild(kind,moving=false){const cab=kind==='cab';return lv=>{const body=new Kit(),glass=new Kit(.42),inside=new Kit(),gear=new Kit(),o=coachBody(cab,lv),g=lv?body:gear,endPaint=C(kind==='teal'?CREAM:WHITE);
@@ -232,7 +275,7 @@ function coachBuild(kind,moving=false){const cab=kind==='cab';return lv=>{const 
     }}
   else coachEnd(o,body,g,-1,lv,endPaint);
   coachEnd(o,body,g,1,lv,endPaint);
-  for(const s of[-1,1])bogie(lv?body:gear,s*(L-2.9),{r:.46,wb:1.28},lv);
+  goBogies(g,lv,L-2.9,COACH_RADIUS,1.28)
   if(lv<2){roofUnit(body,-4.0,3.2,4.82,1.5,.13,lv);roofUnit(body,4.0,3.2,4.82,1.5,.13,lv);
     // underframe: air tanks and equipment boxes under the raised ends
     g.rod([-.95,.62,6.0],[-.95,.62,7.0],.19,DARK,lv?6:10,2);for(const s of[-1,1])g.box(s*.9,.74,s*7.4,.6,.46,.9,GREY);g.box(.95,.66,-6.5,.5,.4,.7,DARK)}
@@ -247,7 +290,7 @@ function coachBuild(kind,moving=false){const cab=kind==='cab';return lv=>{const 
     for(const s of[-1,1]){saloon(inside,{z0:s>0?6.4:cab?-9.8:-12.4,z1:s>0?12.4:-6.4,y:1.75,h:1.55,w:1.3,seed:s+4,seat,pitch:1.15});vestibule(inside,s*5.1)}}
   if(moving&&lv)for(const z of DZ)vestibule(body,z,true);
   const spans=moving?slidingLeaves(o,DZ,body,glass,lv):null;
-  return{body,spans,glass:lv?null:glass,inside:lv?null:inside,gear:lv?null:gear,wheels:lv?null:{r:.46,z:[-L+2.9-1.28,-L+2.9+1.28,L-2.9-1.28,L-2.9+1.28]}}}}
+  return{body,spans,glass:lv?null:glass,inside:lv?null:inside,gear:lv?null:gear,wheels:lv?null:{r:COACH_RADIUS,z:[-L+2.9-1.28,-L+2.9+1.28,L-2.9-1.28,L-2.9+1.28]}}}}
 const num={cab:300,teal:2400,lime:2100},W=[1,.96,.86],RED=[.95,.04,.02];
 export function coach(kind){const cab=kind==='cab',n=num[kind]++,t=mats();if(num[kind]%100>80)num[kind]-=80;const ink=C('#1d2a22');
   const car=carGroup('go-'+kind,t[kind],coachBuild(kind),{type:cab?'cab':'coach',cab:[0,.62,-.1],number:String(n),
@@ -376,7 +419,11 @@ function locoBuild(lv){
     }
   }
 
-  for(const s of[-1,1])bogie(lv?body:gear,s*(LH-4),{r:.51,wb:1.38},lv);
+  // Recessed steel underframe below the 1.37 m shell, with space
+  // above both wheel flanges and a saddle down to the tank.
+  body.box(0,1.279,.14,2.94,.238,20.16,INK,'Y')
+  body.box(0,1.065,0,2.42,.264,5.7,DARK,'yY')
+  goBogies(g,lv,LH-4,.51,1.38,true)
   // fuel tank slung between the trucks, main air reservoirs behind it
   g.plate([[-3.0,1.02],[-3.0,.55],[-2.7,.3],[2.7,.3],[3.0,.55],[3.0,1.02]],-1.3,1.3,C('#2c2f31'));
   if(!lv)for(const s of[-1,1]){for(const z of[-2.2,0,2.2])g.box(s*1.31,.68,z,.03,.66,.09,GREY);g.rod([s*1.31,.86,1.2],[s*1.36,.86,1.2],.09,STEEL,8,1);g.path([[s*1.33,.95,-2.9],[s*1.33,.95,2.9]],.035,GREY,4);g.rod([s*.85,.62,3.3],[s*.85,.62,4.2],.17,STEEL,10,2)}
@@ -392,7 +439,7 @@ function locoBuild(lv){
         body.poly([[s*1.52,y,a],[s*1.52,y,b],[s*1.546,y+.022,b],[s*1.546,y+.022,a]],[s,-.6,0],C('#2b5949'))
       // handrails at the cab door and rear, corner steps, mirror
       for(const z of[-7.19,-6.43,9.29,10.05])body.path([[s*1.52,1.3,z],[s*1.62,1.4,z],[s*1.62,2.6,z],[s*1.52,2.7,z]],.02,frame,4);
-      for(const[z,w]of[[-6.81,.7],[9.68,.57]])for(let i=0;i<3;i++){body.box(s*(1.46-i*.015),1.02-i*.3,z,.24,.04,w,STEEL);for(const e of[-w/2,w/2])body.box(s*1.37,.93-i*.3,z+e,.08,.3,.04,DARK,'y')}
+      for(const[z,w]of[[-6.81,.7],[9.68,.57]])for(let i=0;i<3;i++){body.box(s*(1.46-i*.015),1.02-i*.3,z,.24,.04,w,STEEL);for(const e of[-w/2,w/2])body.box(s*1.37,(i?.93:1)-i*.3,z+e,.08,i?.3:.44,.04,DARK,'y')}
     }
     // Cantilevered cab mirrors.
     for(const s of[-1,1]){

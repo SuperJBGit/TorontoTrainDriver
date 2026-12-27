@@ -21,7 +21,7 @@ export function mount(host,settings,exit){
 const data=settings.saved?.line??settings.line??null
 let draw
 try{draw=world($('screen'),settings.quality,signal,data,settings.styles)}catch(error){controller.abort();throw error}
-let sim=settings.saved??new Service(settings.west,data),started=false,paused=false,yaw=0
+let sim=settings.saved??new Service(settings.west,data,true,settings.from),started=false,paused=false,yaw=0
 let ac,mix
 function sound(){
  if(ac){ac.resume().catch(()=>{});return}
@@ -54,7 +54,7 @@ function start(auto){
 
 }
 function reset(west=sim.west){
- save(null,data);sim=new Service(west,data);paused=false;cam=yaw=0;warp=1
+ save(null,data);sim=new Service(west,data,true,west===sim.west?sim.from:0);paused=false;cam=yaw=0;warp=1;opening=1
  start(settings.automatic);display()
 }
 function toggle(){
@@ -74,6 +74,7 @@ function pause(value){paused=value;display();if(paused)$('back').focus()}
 $('play').onclick=toggle
 $('horn').onclick=horn
 $('pause').onclick=()=>pause(true)
+$('restart').textContent='Restart this ride'
 $('restart').onclick=()=>reset()
 $('quit').onclick=close
 $('back').onclick=()=>done()?reset(sim.phase==='done'?!sim.west:sim.west):pause(false)

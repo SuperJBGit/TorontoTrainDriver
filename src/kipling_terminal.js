@@ -27,15 +27,25 @@ function terminal(B,ctx){
   const band=(r0,y0,r1,y1,c)=>{const p=ring(r0),q=ring(r1);p.forEach((a,i)=>{const j=(i+1)%p.length;m.quad(F.P(...p[j],y0),F.P(...a,y0),F.P(...q[i],y1),F.P(...q[j],y1),c)})};
   const flat=(r,y,c,up)=>{const p=ring(r),n=p.length;for(let i=0;i<n/2-1;i++){const q=[p[i],p[i+1],p[n-2-i],p[n-1-i]];if(up)q.reverse();const g=q.map(v=>F.P(...v,y));m.quad(...g,c)}};
   // ring() goes round so that bands rising from r0 to r1 face outwards; checked by tools/test_kipbridge.mjs
-  band(R+2,Y.road-2.6,R+2,Y.road,CONC);flat(R+2,Y.road,[.19,.19,.185],true);
-  flat(R,Y.roof,[.47,.48,.48],true);band(R,Y.roof-.42,R,Y.roof,PALE);band(R-6,Y.roof-1.5,R,Y.roof-.42,[.36,.375,.385]);flat(R-6,Y.roof-1.5,[.27,.28,.285],false);
+  band(R+2,Y.road-2.6,R+2,Y.road,CONC);
+  // The long fluorescent strips cover the whole bus loop. Keep the
+  // fascia and top surface outside this range, even near the fixtures.
+  const road=m.p.length/3
+  flat(R+2,Y.road,[.19,.19,.185],true);
+  const roadEnd=m.p.length/3
+  flat(R,Y.roof,[.47,.48,.48],true);band(R,Y.roof-.42,R,Y.roof,PALE);
+  const ceiling=m.p.length/3,details=B.d.p.length/3
+  band(R-6,Y.roof-1.5,R,Y.roof-.42,[.36,.375,.385]);flat(R-6,Y.roof-1.5,[.27,.28,.285],false);
   const high=Y.roof-1.5-Y.road,mid=Y.road+high/2;
   for(let a=-h+4;a<=h-3;a+=11.6)for(const s of[-1,1]){F.box(m,a,s*10,mid,.42,high,.42,PALE);F.box(B.lamps,a+5.8,s*11,Y.roof-1.54,5,.04,.2,LAMP)}
   // the hall
   const w=4.4,g=44;F.box(m,0,0,mid,2*g,high,2*w,SEE);for(const s of[-1,1]){F.box(m,0,s*(w+.03),Y.road+.3,2*g,.6,.1,CONC);F.box(m,0,s*(w+.03),Y.road+3.3,2*g,.35,.12,PALE);
     for(let a=-g;a<=g+.1;a+=4)F.box(B.d,a,s*(w+.04),mid,.12,high,.1,PALE);for(let a=-g+2,i=0;a<g;a+=4,i++)if(i%3!==1)F.box(B.lamps,a,s*(w+.045),Y.road+1.85,3.7,2.3,.03,LIT);F.box(m,0,s*7.6,Y.road+.09,2*g+6,.18,5.6,CONC)}
   // buses: red and white, and blue and white
-  const at=[[-46,1],[-29,1],[2,1],[20,1],[41,1],[-38,-1],[-8,-1],[12,-1],[33,-1]];at.forEach(([a,s],i)=>bus(B,F,a,s*13.2,Y.road,s,i%3===1?BLUE:[.55,.03,.03]))}
+  const at=[[-46,1],[-29,1],[2,1],[20,1],[41,1],[-38,-1],[-8,-1],[12,-1],[33,-1]];at.forEach(([a,s],i)=>bus(B,F,a,s*13.2,Y.road,s,i%3===1?BLUE:[.55,.03,.03]))
+  ;(m.covered??=[]).push([road,roadEnd],[ceiling,m.p.length/3])
+  ;(B.d.covered??=[]).push([details,B.d.p.length/3])
+}
 function bus(B,F,a,b,y,s,c){const m=B.m,L=12.2,W=2.55;F.box(m,a,b,y+.85,L,1,W,c);F.box(m,a,b,y+1.95,L-.04,1.2,W-.04,[.03,.04,.045]);F.box(m,a,b,y+2.8,L,.5,W,WHITE);F.box(m,a-1,b,y+3.15,L*.6,.25,W*.7,WHITE);
   for(const t of[-1,1]){F.box(B.d,a+s*L/2+s*.01,b+t*.95,y+.8,.05,.18,.3,LAMP);for(const u of[-3.6,3])F.box(B.d,a+u,b+t*(W/2-.12),y+.48,.95,.95,.3,[.02,.02,.02]);for(let u=-L/2+1.5;u<L/2-1;u+=1.7)F.box(B.d,a+u,b+t*W/2,y+1.95,.1,1.2,.03,[.09,.09,.09])}}
 

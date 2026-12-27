@@ -1,10 +1,58 @@
 import * as THREE from 'three'
 
+// The 125 m backdrop interpolates across railway cuts. Its hills can
+// project through the detailed track even after the normal 9 m drop.
+// Cap only dry vertices of offending cells on Lakeshore West, Kitchener, UP and Richmond Hill.
+// Heights are rendering estimates 2 m below the lowest nearby rail sample.
+const cuts=new Map([
+ [-47625*100000-500,221.6],
+ [-47625*100000-375,221.6],
+ [-47500*100000-500,221.2],
+ [-47500*100000-375,221.2],
+ [-6625*100000+2625,35.1],
+ [-6500*100000+2500,36.0],
+ [-6500*100000+2625,35.1],
+ [-6500*100000+2750,35.1],
+ [-6375*100000+2375,35.8],
+ [-6375*100000+2500,35.8],
+ [-6375*100000+2625,35.3],
+ [-6375*100000+2750,35.3],
+ [-6250*100000+2375,35.8],
+ [-6250*100000+2500,35.8],
+ [-6250*100000+2625,35.9],
+ [1625*100000+5250,6.3],
+ [2875*100000+6125,10.2],
+ [3000*100000+6125,10.6],
+ [-41125*100000-41125,9.0],
+ [-41000*100000-41750,7.2],
+ [-41000*100000-41625,7.2],
+ [-41000*100000-41375,7.3],
+ [-41000*100000-41250,7.5],
+ [-41000*100000-40875,9.2],
+ [-40875*100000-41250,9.1],
+ [-40875*100000-41125,9.1],
+ [-40750*100000-41375,5.6],
+ [-40250*100000-43125,17.0],
+ [-40125*100000-43250,17.4],
+ [-40125*100000-43125,17.4],
+ [-40000*100000-43375,19.1],
+ [-40000*100000-43250,18.3],
+ [-40000*100000-43125,18.3],
+ [-39875*100000-43375,19.3],
+ [-39875*100000-43250,19.3],
+ [-39750*100000-43375,20.3],
+ [-39375*100000-42000,0.3],
+ [-39250*100000-42000,0.3],
+ [-39250*100000-41875,0.3],
+ [-39125*100000-41875,0.6],
+])
 // Lower Don through the railway crossing. The map has a deep channel, but
 // the water polygons on the terrain texture extend up the embankments.
 // The level is a rendering estimate below the lowest adjacent ramp edge.
 // The coarse distant mesh otherwise crosses the river and leaves dry patches.
 export function bed(x,y,z){
+ if(x>=-47625&&x<=3000&&y>=-43375&&y<=6125)
+  z=Math.min(z,cuts.get(x*100000+y)??z)
  return Math.abs(x-2450)<540&&Math.abs(y-1060)<720?Math.min(z,-11):z
 }
 const level=-5.85,soil='#817965',water=new THREE.MeshLambertMaterial({color:0x3f6070})

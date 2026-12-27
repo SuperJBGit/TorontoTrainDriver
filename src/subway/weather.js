@@ -158,9 +158,11 @@ export function weather(scene,camera,choice,signal,{places,eye:height=2.45,unlit
    else{head.at.value.copy(a);head.to.value.copy(b).sub(a).normalize();head.on.value=2*v.night*air}
   }
   if(fall){
+   const covered=air<.5||!!route.stops&&sheltered(route,styles,s,74)
+   scene.userData.precipitation?.(wx,Math.min(dt,.1),v.night,covered)
    b.set(...route.pos(0,height,s+1.6))
    speed.copy(b).sub(a.set(...route.pos(0,height,s-1.6))).normalize().multiplyScalar(sim.t.v)
-   fall.update(wx,camera,Math.min(dt,.1),inCab?speed:still,inCab,air<.5||!!route.stops&&sheltered(route,styles,s,74),[1,.75,.42][tod],innerHeight*Math.min(devicePixelRatio,2))
+   fall.update(wx,camera,Math.min(dt,.1),inCab?speed:still,inCab,covered,[1,.75,.42][tod],innerHeight*Math.min(devicePixelRatio,2))
   }
  }
  return Object.assign(frame,{lamps:lamps?.more,horizon:new T.Color(v.sky),thick:FOG[wx]/FOG[0]})

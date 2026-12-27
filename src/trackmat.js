@@ -1,6 +1,6 @@
 // Ballast bed, ties, rail feet and fastenings. The bed shader paints the ties the 3D ones stand on, with the same
 // function and the same numbers, so there is nothing to see where the 3D ties stop.
-import * as THREE from 'three';import{MB,rnd,canvasTex}from'./util.js';import{U,stoneTex}from'./materials.js';
+import * as THREE from 'three';import{MB,rnd,canvasTex}from'./util.js';import{U,stoneTex,trackBeam}from'./materials.js';
 /** tie pitch and size (m); TOP = 3D tie top under the rail top, the bed top is at -.2 */
 export const PITCH=.6,FIRST=.3,TIEW=.26,TIEL=2.6,TOP=-.176;
 // tiling value noise: r, g, b are separate fields
@@ -18,20 +18,31 @@ vec3 tieCol(float lat,float s,float k,float wood,float dirt,float seen){
   c*=(.9+gr*.6)*(1.-.28*smoothstep(.5,.05,abs(lat))*(.4+dirt));return c;}
 vec3 weather(vec3 c,float lat,float n){c*=1.-.32*uW;
   return mix(c,vec3(.72,.75,.80)*(.86+n*.28),uSn*mix(.86,.34+.3*smoothstep(.45,.7,n),smoothstep(1.2,.55,abs(lat))));}`;
-const uni=s=>Object.assign(s.uniforms,{uStone:{value:stoneTex},uNz:{value:nz},uSn:U.snow,uW:U.wet});
+const uni=s=>{trackBeam(s);Object.assign(s.uniforms,{uStone:{value:stoneTex},uNz:{value:nz},uSn:U.snow,uW:U.wet})};
 
 /** bed: attribute bd = (metres across, metres along, 0 no ties / 1 concrete / 2 wood, dirt 0..1) */
 export const bedMat=new THREE.MeshLambertMaterial({color:0xffffff});
-bedMat.onBeforeCompile=s=>{uni(s);
-  s.vertexShader='attribute vec4 bd;varying vec4 vBd;varying vec2 vWp;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvBd=bd;vWp=position.xz;');
+bedMat.onBeforeCompile=s=>{uni(s);s.uniforms.uBedDetail=U.rich;
+  s.vertexShader='attribute vec4 bd;varying vec4 vBd;varying vec2 vWp,vBedWorld;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvBd=bd;vWp=position.xz;vBedWorld=position.xz+modelMatrix[3].xz;');
   s.fragmentShader=COMMON+`
-varying vec4 vBd;varying vec2 vWp;
+varying vec4 vBd;varying vec2 vWp,vBedWorld;uniform float uBedDetail;
 float pulse(float u,float d,float w){float a=u-w*.5+d*.5,b=u+w*.5+d*.5;return((floor(b)*d+min(fract(b),d))-(floor(a)*d+min(fract(a),d)))/w;}
 `+s.fragmentShader.replace('#include <map_fragment>',`{
   float lat=vBd.x,al=vBd.y,on=step(.5,vBd.z),wood=step(1.5,vBd.z),dirt=vBd.w,al2=abs(lat);
   // world-mapped stones: beds that overlap at turnouts and between tracks show the very same pixels
   vec3 st=texture2D(uStone,vWp*.4).rgb,n=texture2D(uNz,vWp*.02).rgb,m=texture2D(uNz,vWp*.08+.37).rgb;
-  vec3 c=st*(.78+.3*n.r+.18*m.g);
+  // One slow mineral tint across adjoining tiles, crossings and turnout meshes.
+  float earth=texture2D(uNz,vBedWorld*.0027+.41).b-.5;
+  if(uBedDetail>.5){
+    // Break the 2.5 m stone repeat. Use one trilinear read, without
+    // repeating the 16x anisotropic filter at grazing incidence.
+    // 500 m tiles span exactly 116 and 87 rotated repeats. Keep fine
+    // UVs tile-local to preserve millimetre precision far from Union.
+    vec2 uv=mat2(.8,.6,-.6,.8)*vWp*.29+.23;
+    float lod=log2(max(1.,max(length(dFdx(uv)),length(dFdy(uv)))*512.));
+    st=mix(st,textureLod(uStone,uv,lod).rgb,.23+.35*n.g);
+  }
+  vec3 c=st*(.78+.3*n.r+.18*m.g)*(1.+earth*vec3(.41,.29,.18));
   float rail=smoothstep(.62,.05,abs(al2-.76))*(.55+.9*m.r);
   c=mix(c,c*vec3(1.22,.80,.55),clamp(rail*(.8+.4*dirt),0.,1.));
   c*=1.-.45*smoothstep(.55,.05,al2)*smoothstep(.3,.8,n.g)*on;

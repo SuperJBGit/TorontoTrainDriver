@@ -1,12 +1,18 @@
+import {services5} from './services5.js'
 // Candidate running tunnels measured along Line 5 eastbound track 0.
 // Conservative model allowances at launch/extraction shafts and station
 // boxes. Keep both mapped rails unchanged where they converge too soon.
 export const radius=2.875,axis=2.05
 const minSeparation=6.72
-const shafts=[[4130,4500],[7340,7630]]
+// Estimated chamber limits in model metres. Oakwood, Avenue and Laird
+// have mined caverns. Allow for the eastern Avenue storage track and
+// crossover, Yonge extraction works and both ends of the Laird cavern.
+// https://www.metrolinx.com/en/discover/crosstown-lrt-work-moves-deeper-for-avenue-station
+// https://www.metrolinx.com/en/discover/why-laird-station-is-the-longest-on-the-eglinton-crosstown-lrt
+const chambers=[[3656,3848],[4128,4540],[6528,7040],[7336,7700],[10096,10600]]
 export function tubes(rows,platforms){
  const mask=rows.map(({s,o,cov})=>cov&&s>=840&&s<=10920&&Math.abs(o)>=minSeparation&&
-  !shafts.some(([a,b])=>s>=a&&s<=b)&&
+  !chambers.some(([a,b])=>s>a&&s<b)&&
   !platforms.some(p=>p.tube&&s>=p.a-24&&s<=p.b+24))
  const runs=[]
  for(let i=0;i<mask.length;i++){
@@ -18,6 +24,10 @@ export function tubes(rows,platforms){
   for(let j=start;j<=i;j++){
    rows[j].tubeIn=j>start
    rows[j].tubeOut=j<i
+   // Taper from the stagger in each adjacent box to a central rigid
+   // conductor over 12 m. Both ends meet their existing wire exactly.
+   const end=j-start<i-j?start:i,z=rows[end].s
+   rows[j].contactX=.18*Math.sin(z*Math.PI/40)*Math.max(0,1-Math.abs(rows[j].s-z)/12)
   }
  }
  return runs
@@ -57,6 +67,11 @@ export function lining(U,at,a,b,quality,t){
    // On the left shoulder use the other diagonal so the triangles
    // stay outside the opening, including the coarse Light profile.
    const u=P(...curve[j]),v=P(...curve[j+1]),l=rim(j),h=rim(j+1)
+   // Cast edge return just outside the opening. Its inner edge stays
+   // exactly on the faceted profile, also on Light.
+   const lip=([dx,y])=>at(r.s+(r===a?-.07:.07),x+dx*1.038,
+    (t?r.y1:r.y)+Math.max(-.025,axis+(y-axis)*1.038))
+   q(u,v,lip(curve[j+1]),lip(curve[j]),j%3?0xa19b8e:0x928e84,'headwall')
    if(j<side)q(v,h,l,u,0x5e5b56,'headwall')
    else q(u,v,h,l,0x5e5b56,'headwall')
   }
@@ -69,26 +84,10 @@ export function lining(U,at,a,b,quality,t){
   q(A(...u),A(...v),B(...v),B(...u),j<n/4||j>=3*n/4?0x77746e:0x6c6b66)
  }
  const end=U.p.length/3
- function band(x,y,h,c){
-  q(A(x,y),A(x,y+h),B(x,y+h),B(x,y),c,'conduit')
- }
- for(const sign of [-1,1]){
-  band(sign*2.57,1.22,.19,0x3c3c38)
-  band(sign*2.60,1.46,.055,0xb3ad9e)
-  band(sign*2.61,2.88,.105,0x393c3b)
-  if(quality)band(sign*2.64,2.72,.044,0xa09e95)
-  // Clip each lamp at mesh cuts, so its centre stays on the 12 m grid.
-  for(let m=Math.ceil((a.s-.7)/12)*12;m<b.s+.7;m+=12){
-   const point=(s,h)=>{
-    const f=(s-a.s)/(b.s-a.s)
-    return at(s,x0+(x1-x0)*f+sign*lampX,y0+(y1-y0)*f+h)
-   }
-   const s=Math.max(a.s,m-.7),e=Math.min(b.s,m+.7)
-   if(s>=e)continue
-   q(point(s,lampY-.095),point(s,lampY+.095),point(e,lampY+.095),point(e,lampY-.095),0xfff8e0,'light')
-  }
- }
- return [start,end]
+ // The broad walkway faces the centre platforms and cross passages.
+ // Its side is inferred. The Leaside installation photo faces one way only.
+ services5(U,at,a,b,quality,t,t?1:-1)
+ return [start,end,t?4:2]
 }
 
 // The second track is measured from Kennedy. These track-1 chainages

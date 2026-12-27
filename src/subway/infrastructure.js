@@ -2,6 +2,10 @@ import {stops,westX} from './service.js'
 // Sections are measured along the eastbound GTFS shape in metres.
 // Type and order follow the construction records. Portal positions are estimates.
 export const structures=[
+ // Kapasky, Tunnel Visions 0200. Negative distances are scenic only.
+ // Switch length, spacing and the continuation beyond are estimates.
+ [-Infinity,-216,'box','West approach'],
+ [-216,-72,'junction','Yonge west'],
  [76,216,'junction','Yonge'],
  [216,292,'box','Doris approach'],
  [2128,2268,'junction','Bayview'],
@@ -42,9 +46,9 @@ function powerRail(s,x,box,start=false,end=false,dx=0){
 
 export function powerRails(s,info,reverse,parallel,box){
  const junction=info.type==='junction'
- // Sheppard-Yonge uses a side platform and a single approach from the west.
- if(info.station===0||s<=0)return powerRail(s,-1.24,box)
- const both=parallel||junction||info.station>0
+ // Move the feed to the outside of each switch route.
+ if(info.station===0)return powerRail(s,-1.24,box)
+ const both=parallel||junction||info.station>0||info.name==='West approach'
  const start=junction&&s===info.from,end=junction&&s+4===info.to
  if(both||!reverse)powerRail(s,1.24,box,start,end)
  if(both||reverse)powerRail(s,-11.48,box,start,end)
@@ -52,10 +56,10 @@ export function powerRails(s,info,reverse,parallel,box){
 
 // Lines 1 and 2: away from the platform, including the opposite track
 // inside a station or common box. Open-air distant tracks use their own mesh.
-export function metroPower(id,s,st,span,box){
+export function metroPower(id,s,st,span,box,gap=false){
  if(+id!==1&&+id!==2)return
  const sign=st?.side==='right'?-1:1
- powerRail(s,sign*1.24,box)
+ if(!gap)powerRail(s,sign*1.24,box)
  if(st){
   if(st.gap<18)powerRail(s,(st.platform==='centre'?-sign:sign)*st.gap-sign*1.24,box)
  }else if(span&&Math.abs(span.mid)>3.35)powerRail(s,span.mid-1.24,box,false,false,span.dx)
@@ -88,6 +92,9 @@ export function trackbed(s,lit,box,offset=0,distant=false,slab=null){
 // Out of doors on Lines 1 and 2, as photos of the track beside Allen Road show it (Wikimedia Commons, "Subway Tracks along
 // Allen Road, August 7 2025"; "On track to Eglinton West TTC"): wooden ties in gravel that reaches nearly to their tops,
 // rust on the sides of the rails. No photo of Line 2's open parts was found: the same there.
+// Exposed bridge apron and paired concrete supports, shared by both
+// tracks. As on station floors the shades are estimates.
+export const BRIDGE_FLOOR=0x888680,BRIDGE_PAD=0x97958e
 export const PEBBLE=0xa39a8d,TIES=[0x8a7a68,0x7d6c5a,0x94836f,0x75675a],RUST=0x6e4a36
 const TIE=.61
 /** o: metres to the side of the driven track; to: gravel as far as there, for a second track beside it */
@@ -167,8 +174,11 @@ export function bore(s,box,quad,lamps={side:0,warm:false}){
 // at: the tunnel type along this line. Lines made from data draw their own
 // portals from the bored side, so they pass one that never asks for any.
 export function concrete(s,info,box,quad,at=section,warm=false){
- const junction=info.type==='junction',river=info.type==='river'
- const left=junction?-13.02:-2.78
+ const junction=info.type==='junction',river=info.type==='river',west=info.name==='Yonge west'
+ // Continue both rails beyond the switch, through the fog. Distant
+ // spacing and intermediate piers are illustrative.
+ const approach=info.name==='West approach'
+ const left=junction||approach?-13.02:-2.78
  box((left+2.78)/2,5.13,s,2.78-left,.43,4,0x414347,0x565a5e)
  box((left+2.78)/2,-.56,s,2.78-left,.34,4,0x414143)
  for(const x of [left,2.78]){
@@ -181,7 +191,18 @@ export function concrete(s,info,box,quad,at=section,warm=false){
   box(x-a*.17,2.3,s-1.97,.1,5.24,.045,0x252b31)
   box(x-a*.46,.64,s,.75,.17,4,0x8c9293,0x45494a)
   for(let j=0;j<3;j++)box(x-a*.234,1.32+j*.21,s,.065,.08,4,0x1e2427)
+  if(west||approach){
+   const p=(d,t,z)=>[x-a*d,t,z]
+   quad(p(.12,4.16,s-2),p(.91,4.93,s-2),p(.91,4.93,s+2),p(.12,4.16,s+2),0x777368)
+  }
   if(!(s%12))box(x-a*.29,3.58,s,.14,.095,2.16,...(warm&&amber(s,12)?[0xffcf8c,0xffcf8c]:[0xf4f6ed,0xf5f9f6]))
+ }
+ if(approach){
+  trackbed(s,false,box,-10.24,true)
+  if(!(s%8)){
+   box(-5.12,2.26,s,.62,5.27,.72,0x88857c,0x615e59)
+   box(-5.12,4.59,s,1.31,.53,.94,0x827f79,0x614f43)
+  }
  }
  if(junction){
   // Both mains continue through this chamber. Westbound uses the Yonge crossover.
@@ -191,7 +212,15 @@ export function concrete(s,info,box,quad,at=section,warm=false){
    for(const e of [-1.5,-.5,.5,1.5])box(-5.12,-.205,s+e,8.02,.21,.39,0x746c61,0x403c39)
   }
   box(-5.12,4.94,s,15.8,.36,.41,0x34383b)
-  for(const a of [0,1]){
+  if(west){
+   // Keep the middle of the turnout clear. Both running tracks meet
+   // the station and continue through the western approach.
+   if((s<=info.from+16||s>=info.to-16)&&s%8===0){
+    box(-5.12,2.26,s,.62,5.27,.72,0x88857c,0x615e59)
+    box(-5.12,4.59,s,1.31,.53,.94,0x827f79,0x614f43)
+   }
+  }
+  for(const a of west?[1]:[0,1]){
    function x(z){const dx=westX(96+100*(z-info.from-20)/(info.to-info.from-40));return a?-10.24-dx:dx}
    if(s>info.from+18&&s<info.to-18)for(const r of [-.7845,.7845]){
     const p=(z,l)=>[x(z)+r+l,.041,z]
@@ -206,7 +235,7 @@ export function concrete(s,info,box,quad,at=section,warm=false){
  for(const dir of [-1,1]){
   const other=at(s+4*dir).type,z=s+dir*1.999
   if(other==='bore')portal(z,quad)
-  if(junction&&other!=='junction'){
+  if(junction&&other!=='junction'&&!(west&&dir<0)){
    box(-5.12,2.26,z,4.70,5.4,.04,0x393b3c)
    if(other==='bore')portal(z,(a,b,c,d,col)=>quad(...[a,b,c,d].map(([x,y,s])=>[x-10.24,y,s]),col))
    // Both running rails now continue into Sheppard-Yonge.

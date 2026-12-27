@@ -28,16 +28,16 @@ function commit(mesh,n){
 }
 
 // Reuse a set until either translation or the maximum displacement of
-// any frustum plane over this batch exceeds 16 m. Bound the latter at
+// any frustum plane over this batch exceeds 8 m. Bound the latter at
 // the sphere centre plus radius times the change in the unit normal.
 function rebuild(s,b,planes,eye,ox,oz,reach){
   if(!s.valid||s.inner!==reach.x||s.outer!==reach.y)return true;
-  if((s.x-eye.x)**2+(s.y-eye.y)**2+(s.z-eye.z)**2>=256)return true;
+  if((s.x-eye.x)**2+(s.y-eye.y)**2+(s.z-eye.z)**2>=64)return true;
   const p=s.planes,X=ox+b.center.x,Y=b.center.y,Z=oz+b.center.z;
   for(let j=0;j<6;j++){
     const k=4*j,u=planes[j],n=u.normal;
     const x=n.x-p[k],y=n.y-p[k+1],z=n.z-p[k+2];
-    const d=16-Math.abs(x*X+y*Y+z*Z+u.constant-p[k+3]);
+    const d=8-Math.abs(x*X+y*Y+z*Z+u.constant-p[k+3]);
     if(d<=0||d*d<=b.radius*b.radius*(x*x+y*y+z*z))return true;
   }
   return false;
@@ -56,14 +56,14 @@ export function updateSubset(o,origin,eye,reach,planes){
   s.valid=true;s.x=eye.x;s.y=eye.y;s.z=eye.z;s.inner=reach.x;s.outer=reach.y;
   // fade.js uses true 3D distance from the instance origin. The view
   // guard also covers the full grown crown, up to 16 m from that origin.
-  const outer=(reach.y+17)**2,inner=Math.max(0,reach.x*.8-17)**2,near=(reach.x*1.18+17)**2;
+  const outer=(reach.y+9)**2,inner=Math.max(0,reach.x*.8-9)**2,near=(reach.x*1.18+9)**2;
   const A=s.matrix,C=s.colors;
   let nf=0,nn=0;
   next: for(let i=0;i<s.count;i++){
     const x=ox+A[16*i+12],y=A[16*i+13],z=oz+A[16*i+14];
     const d=(x-eye.x)**2+(y-eye.y)**2+(z-eye.z)**2;
     if(d>outer)continue;
-    for(let k=0;k<24;k+=4)if(p[k]*x+p[k+1]*y+p[k+2]*z+p[k+3]<-34)continue next;
+    for(let k=0;k<24;k+=4)if(p[k]*x+p[k+1]*y+p[k+2]*z+p[k+3]<-26)continue next;
     if(d>=inner)compact(o,nf++,A,C,i);
     if(d<=near)compact(o.leafy,nn++,A,C,i);
   }

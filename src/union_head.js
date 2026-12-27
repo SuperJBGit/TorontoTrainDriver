@@ -1,3 +1,5 @@
+import{grain}from'./materials.js';
+import{yorkRoad}from'./york_road.js';
 // The headhouse on Front Street: Beaux-Arts limestone block, 22-column Tuscan colonnade, Great Hall, wings
 import * as THREE from 'three';import{MB,canvasTex,rnd}from'./util.js';import{mat,block,mesh,P}from'./union_common.js';
 const Y=4.6; // Front Street level
@@ -84,6 +86,24 @@ export function headhouse(g){
   block(m,12,96,Y-1,Y+.05,91,103,PV);
   for(const[u0,u1,v]of[[-62,12,100],[96,165,97]]){const w=v>98?v:v+.5;block(m,u0,u1,Y,Y+.04,v-2.5,w+3,DK);block(m,u0,u1,Y-.5,Y+.45,w+3,w+3.5,ST3);block(m,u0,u1,Y+1.05,Y+1.25,w+3,w+3.5,ST2,false);for(let u=u0+.6;u<u1;u+=1.3)block(m,u,u+.34,Y+.45,Y+1.05,w+3.08,w+3.42,ST2)}
 
+  // Keep the connector in the headhouse. The road below the deck can
+  // be dropped as a unit while driving through the enclosed train shed.
+  const street=new MB(),roadMat=grain(mat('york',.12)),compile=roadMat.onBeforeCompile;
+  roadMat.onBeforeCompile=(s,r)=>{
+    compile(s,r);
+    // Keep the salt and snow on the exposed ramps. Fade to dry pavement
+    // just inside the two portals (the shed uses z = -v).
+    s.fragmentShader=s.fragmentShader.replace('uSn*','smoothstep(-4.,1.,max(-40.-vGrain.z,vGrain.z-67.))*uSn*')
+      .replace('#include <lights_fragment_begin>',`
+      // The lamps and glass are part of the same mesh. Light their faces
+      // without point lights, including when the sun is above the deck.
+      if(vColor.r>1.)totalEmissiveRadiance+=vec3(.63,.59,.49);
+      if(vColor.b>vColor.r*1.7)totalEmissiveRadiance+=vec3(.058,.071,.078);
+      if(vGrain.y>2.1&&vGrain.y<2.6)totalEmissiveRadiance+=vec3(.039,.038,.035);
+      #include <lights_fragment_begin>`);
+  };
+  yorkRoad(street,m);
+  g.userData.york=mesh(street,roadMat,g,false);
   mesh(m,stoneMat,g);mesh(lit,litMat,g,false);
   // ---------- carved inscription across the attic
   const tex=canvasTex(2048,160,(x,w,h)=>{x.textAlign='center';x.textBaseline='middle';const t=(s,cx,cy,px,sp)=>{x.font=`${px}px Georgia, serif`;x.letterSpacing=sp+'px';x.fillStyle='rgba(255,245,220,.55)';x.fillText(s,cx+1.5,cy+2);x.fillStyle='#453a28';x.fillText(s,cx,cy)};

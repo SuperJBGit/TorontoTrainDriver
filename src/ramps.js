@@ -41,6 +41,25 @@ export function approaches(all,terrain){
       const full=ends.get(key(p.x,p.z)).find(r=>r.j===0&&r.ox===best.ox-500&&r.oz===best.oz&&r.w===best.w&&r.q.join()==='4992,4043,4775,3989,3801,3670')
       if(full)best=full
     }
+    // Oblique cuts with a level centre before the outside lanes reach land.
+    // Match only surveyed approach ways. Prefer the longer neighbouring
+    // copy of the 427 Express where it crosses the clipping boundary.
+    const clipped=best.q.length===4?best.q.join():'';
+    if(best.step<0&&clipped==='-60,1118,-31,1026'){
+      const full=ends.get(key(p.x,p.z)).find(r=>r.step===best.step&&r.ox===best.ox-500&&r.oz===best.oz&&r.w===best.w&&
+        r.q.join()==='3684,5060,3946,4202,4353,2926,4666,1997,4969,1026');
+      if(full)best=full;
+    }
+    let landing=0,main=false,millwood=false;
+    if(best.q.length<=10)switch(best.step+':'+best.q.join()){
+      case '-2:4550,2128,4125,4500':landing=10;break; // Don Mills
+      case '-2:553,-60,243,889':landing=20;break; // 427 Express
+      case '-2:3684,5060,3946,4202,4353,2926,4666,1997,4969,1026':landing=14;break;
+      case '2:4387,4740,4818,4852':landing=6;break; // John
+      case '2:4030,2384,3863,2777,3790,2907,3643,3134':landing=9;millwood=true;break; // Millwood
+      case '-2:5022,4760,4957,4975':
+      case '-2:22,4760,-43,4975':landing=19;main=true;break; // Main
+    }
     // The upper 427 ramp crosses the edge of the lower fork before
     // meeting its bank. Allow 28 m to reach the centre, then support the low shoulder.
     const fork=best.q.length===4&&best.q[0]===133&&best.q[1]===-60&&best.q[2]===630&&best.q[3]===1347;
@@ -118,7 +137,7 @@ export function approaches(all,terrain){
       });
       v.floor=floor;
       if(floor>p.y+.09*v.d+.12)return;
-      if(v.d>=(fork?28:4)&&Math.abs(floor-v.h)<.1&&Math.abs(v.h-p.y)<=.09*v.d){
+      if(v.d>=(fork?28:landing||4)&&Math.abs(floor-v.h)<.1&&Math.abs(v.h-p.y)<=.09*v.d){
         // On the approach beneath the elevated line, wait until both
         // shoulders meet the pavement as well as the centre of the road.
         if(a.some(q=>q.over!==undefined)&&[-1,1].some(side=>{
@@ -130,7 +149,7 @@ export function approaches(all,terrain){
     }
     // Away from a railway no long bank is raised, only the last metres that
     // the ground falls short of the deck: without them the road has a trench.
-    if(end<0||high&&!byRail&&a[end].d>(fork?28:SHORT))return;
+    if(end<0||high&&!byRail&&a[end].d>(fork?28:landing?landing+2:SHORT))return;
     // At an oblique railway crossing the inside lane can reach grade
     // well before the outside lane. Keep carrying the road across that
     // last wedge of the cut, following the centre once it reaches grade.
@@ -232,21 +251,34 @@ export function approaches(all,terrain){
       break;
     }
     if(a.some(v=>v.over!==undefined&&v.over-v.y<8.15))return;
-    if((link&&tip>end)||(!a.skew&&a.some(v=>v.over!==undefined))){
+    // The lower parallel Millwood lane runs under the outer margin.
+    // Narrow the outer shoulder before the roads reach grade.
+    if(millwood)for(const v of a){
+      if(!v.d)continue;
+      const lo=-Math.max(4.85,v.w-.48*v.d);
+      v.paintLeft=lo;
+      v.join=Array.from({length:11},(_,i)=>{
+        const l=lo+(v.w-lo)*i/10;
+        return [v.x-v.dz*l,v.y,v.z+v.dx*l];
+      });
+    }
+    // Main crosses from a fine to a coarse terrain edge under the road.
+    // Ease into the bank's crossfall across the entire approach here.
+    if(main||(link&&tip>end)||(!a.skew&&a.some(v=>v.over!==undefined))){
       const last=a[tip];
-      // Blend the last six metres into the actual crossfall at the curb.
       const edge=[];
       for(let j=-5;j<=5;j++){
         const h=ground(last.x-last.dz*last.w*j/5,last.z+last.dx*last.w*j/5);
-        if(!Number.isFinite(h)||Math.abs(h-last.h)>(link ? .35 : .12))return;
+        if(!Number.isFinite(h)||Math.abs(h-last.h)>(main ? .55 : link ? .35 : .12))return;
         edge.push(h-last.h);
       }
       for(const v of a){
-        const blend=(v.d-last.d+6)/6;
+        const run=main?last.d:6,blend=(v.d-last.d+run)/run;
         if(blend<=0)continue;
-        v.join=edge.map((dy,j)=>[v.x-v.dz*v.w*(j-5)/5,v.y+dy*blend,v.z+v.dx*v.w*(j-5)/5]);
+        v.join=edge.map((dy,j)=>[v.x-v.dz*v.w*(j-5)/5,main?p.y+.025+(last.h-p.y+dy)*blend:v.y+dy*blend,v.z+v.dx*v.w*(j-5)/5]);
       }
     }
+    if(main||millwood)a.paintJoin=true;
     a.raised=high;
     return a;
   };

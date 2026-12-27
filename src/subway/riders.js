@@ -118,7 +118,7 @@ const rocketCar={pitch,doors}
 export function stopInfo(data,routes,west,i,car=rocketCar){
  const stops=(routes??lineRoutes(data))[Number(west)].stops,st=stops[i],index=st.index
  const at=name=>data.stops.findIndex(q=>q.name===name),a=at('St. George'),b=at('Bloor-Yonge')
- return {i,index,west,flex:data.train==='FLEXITY'||data.train==='CITADIS'?st:null,s:st.s,side:st.side==='right'?1:-1,platform:st.platform,divided:st.divided,
+ return {i,index,west,widths:st.widths,flex:data.train==='FLEXITY'||data.train==='CITADIS'?st:null,s:st.s,side:st.side==='right'?1:-1,platform:st.platform,divided:st.divided,
    gap:st.gap??lineRoutes(data)[Number(west)].stops[i].gap,cars:car.cars??data.cars,car,
    // Service stops the nose this far past the middle of the platform.
    half:car.pitch*(car.cars??data.cars)/2,first:i===0,last:i===stops.length-1,
@@ -134,11 +134,11 @@ function lineLayout(stop){
  // Rows run back from the yellow strip and stop short of the columns, so
  // walking along the platform to a door never crosses one. Each face of a
  // centre platform keeps to its own half. A narrow platform gets fewer.
- const limit=Math.min(edge+(car.edge&&!centre?width:width/2)-.55,centre?gap/2-.3:9)
- const rows=[0,1,2].filter(r=>edge+.95+r*.62<=limit)
  const [board,leave,across]=crowds[first||last?'end':stop.downtown?'downtown':'other']
  const list=[]
  function face(far,boarding,alighting){
+  const limit=Math.min(edge+(car.edge&&!centre?width:(stop.widths?.[Number(far)]??width)/2)-.55,centre?gap/2-.3:9)
+  const rows=[0,1,2].filter(r=>edge+.95+r*.62<=limit)
   const random=rnd(2003+stop.index*4+Number(Boolean(stop.west))*2+Number(far))
   const p=far?-side:side,track=far?(centre?side:-side)*gap:0
   // The other train faces the other way, so its doors are mirrored.

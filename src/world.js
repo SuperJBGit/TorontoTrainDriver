@@ -1,3 +1,15 @@
+import{cityCells,cityLots,paintCity}from'./city_ground.js';
+const urbanLots=new WeakMap()
+import{onUnionFloor,paintUnion,unionTile}from'./union_floor.js';
+import {harbourLand,count as shorePoints} from './harbour_land.js'
+import{shedProfile,shedFace}from'./shed_face.js';
+import {warmFruit,fruitBatches,showFruit} from './fruit_rows.js'
+import {canopyMesh,canopyMaterial} from './land_canopy.js'
+import {paintLand} from './land_paint.js'
+import {paintBanks} from './land_banks.js'
+import {surfaceWater} from './culvert_water.js'
+import{verifiedFront}from'./verified_fronts.js';
+import{FarCrowns}from'./far_crowns.js';
 import{prepareSubset,updateSubset,shadowSubset}from'./tree_subset.js';
 import{loadPack}from'./packs.js';
 import{fading,farTree,nearTree,treeReach,setTreeReach}from'./fade.js';
@@ -7,7 +19,7 @@ import{garage}from'./garage.js';
 import{trackSide,wallKit,chimney}from'./building_kit.js';
 import{lowerDon,bank,bed}from'./don.js';
 import{paintRoads,markRoads,motorways,onMotorway}from'./roads.js';
-import * as THREE from 'three';import{skipBuilding}from'./union.js';import{roadBridges,railBridge}from'./bridges.js';import{hasFoot}from'./footbridges.js';import{LOOKS}from'./tower_looks.js';import{bridgeMat,fenceMat}from'./bridge_kit.js';import{trackGeo,packRuns,openGeo,bytes,heightAt,cutKey}from'./track_worker.js';import{MB,rnd,hex,clamp,canvasTex}from'./util.js';import{TS,tileContext,ownsSpan}from'./corridor_tile.js';import{U,groundMat,farMat,buildMat,vcMat,vcMat2,railMat}from'./materials.js';import{bedMat,tieMat,tieGeo,clipGeo,footGeo,gearMat,PITCH,FIRST,TOP}from'./trackmat.js';
+import * as THREE from 'three';import{skipBuilding}from'./union.js';import{roadBridges,railBridge}from'./bridges.js';import{hasFoot}from'./footbridges.js';import{LOOKS}from'./tower_looks.js';import{bridgeMat,fenceMat}from'./bridge_kit.js';import{trackGeo,packRuns,openGeo,bytes,heightAt,cutKey}from'./track_worker.js';import{MB,rnd,hex,clamp,canvasTex}from'./util.js';import{updateTrackEdges}from'./track_edges.js';import{TS,tileContext}from'./corridor_tile.js';import{U,groundMat,farMat,buildMat,vcMat,vcMat2,railMat}from'./materials.js';import{bedMat,tieMat,tieGeo,clipGeo,footGeo,gearMat,PITCH,FIRST,TOP}from'./trackmat.js';
 const TREE_SHADOW=7,treeClip=new THREE.Frustum(),treeView=new THREE.Matrix4(),treeBounds=new THREE.Sphere();
 // Dense tiles can contain hundreds of trees beyond the shader's near fade.
 // Keep the original instances for distance and shadows. Compact just the leafy
@@ -47,15 +59,93 @@ const EAVE=[.36,.35,.32];
 const fills=(P,ar)=>{let l=0,x=1,z=0,a0=1e9,a1=-1e9,b0=1e9,b1=-1e9;P.forEach((p,i)=>{const q=P[(i+1)%P.length],k=Math.hypot(q[0]-p[0],q[1]-p[1]);if(k>l){l=k;x=(q[0]-p[0])/k;z=(q[1]-p[1])/k}});
   for(const p of P){const a=p[0]*x+p[1]*z,b=p[1]*x-p[0]*z;a0=Math.min(a0,a);a1=Math.max(a1,a);b0=Math.min(b0,b);b1=Math.max(b1,b)}return ar>.6*(a1-a0)*(b1-b0)};
 /** extrude footprint (flat [e,n,...] in decimetres) */
+// Street-facing walls are inferred from a plan view. At railway cuttings a
+// single shop row can float over one storey at one end and bury its doors at
+// the other. Keep the usual windows, but suppress that row and its awnings.
+// Sample at half a fine grid cell. Never infer a slope from clamped tile edges.
+function splitGrade(t,q,i,base){
+  const a=i*2,b=(a+2)%q.length,x=q[a]/10,y=q[a+1]/10,u=q[b]/10,v=q[b+1]/10;
+  if(Math.min(x,y,u,v)<0||Math.max(x,y,u,v)>500)return false;
+  const n=Math.max(1,Math.ceil(Math.hypot(u-x,v-y)/2.5));
+  let high=false,low=false;
+  for(let k=0;k<=n;k++){
+    const h=heightAt(t,x+(u-x)*k/n,-y-(v-y)*k/n);
+    if(h>base+.5)high=true;
+    if(h<base-2.5)low=true;
+    if(high&&low)return true;
+  }
+  return false
+}
 /** A building's level and the ground under it come from two surveys, and on slopes they differ by metres. One whose foot
  *  is clear of the ground all round is set down on it; the walls of the others reach down to their lowest corner */
 export function seated(t,b){
   if(b[2])return b;   // a part held up by others
   const q=b[3];let lo=1e9,hi=-1e9;for(let i=0;i<q.length;i+=2){const y=heightAt(t,Math.max(0,Math.min(500,q[i]/10)),-Math.max(0,Math.min(500,q[i+1]/10)));if(y<lo)lo=y;if(y>hi)hi=y}
   const base=b[0]/10,on=base-hi>1?hi+.2:base;
-  return on===base&&lo>=base-3?b:[Math.round(on*10),b[1],b[2],q,b[4],Math.min(on-3,lo-.3)]
+  const r=on===base&&lo>=base-3?b:[Math.round(on*10),b[1],b[2],q,b[4],Math.min(on-3,lo-.3),b[6]]
+  const street=r[4];
+  if(!street?.length)return r;
+  let kept;
+  for(let j=0;j<street.length;j++){
+    if(splitGrade(t,q,street[j],r[0]/10))kept??=street.slice(0,j);
+    else kept?.push(street[j])
+  }
+  if(!kept)return r;
+  const out=r.slice();out[4]=kept;return out
 }
-export function addBuilding(m,rec,ox=0,oz=0,kit=null,only=false){
+// 81 Bay St, Toronto massing ID 2604. The railway side is a concrete crash
+// wall supporting the park (Canadian Consulting Engineer, Sep/Oct 2021 p27,
+// SkyriseToronto CIBC Square #3166, 11 Jan 2019). Full 11.1 m height, joints, piers and
+// coping depth are estimates. Preserve the north return and roof outline.
+function bayPodium(m,P,base,foot,top){
+  const plain=Array(4).fill([0,-9,5,0]),concrete=[.32,.313,.295],joint=[.122,.126,.122];
+  for(let i=0;i<P.length;i++){
+    const a=P[i],c=P[(i+1)%P.length],dx=c[0]-a[0],dz=c[1]-a[1],l=Math.hypot(dx,dz);
+    const V=(x,y,d=0)=>[a[0]+(dx*x-dz*d)/l,y,a[1]+(dz*x+dx*d)/l];
+    const face=(x,r,y,t,d,col)=>m.quad(V(x,y,d),V(r,y,d),V(r,t,d),V(x,t,d),col,plain);
+    if(i===5||i===6||i===13||i===14||i===42||i===44){
+      // Metrolinx, Nov 30 2020, Bay St entrance. Two levels of curtain wall.
+      const u=64*1.6*(i%16),e=u+1.6*Math.max(1,Math.round(l/1.6)),sill=base+.65;
+      const pane=(x,y)=>[x,y,13.5,11.25]; // skip the generic loading door
+      face(0,l,foot,sill,0,[.16,.17,.17]);
+      m.quad(V(0,sill),V(l,sill),V(l,top),V(0,top),[.088,.153,.178],
+        [pane(u,4.2),pane(e,4.2),pane(e,11.25),pane(u,11.25)]);
+      continue;
+    }
+    if(i<34||i>37){face(0,l,foot,top,0,concrete);continue}
+    const seat=top-.54,count=Math.max(1,Math.round(l/(i===34?7.8:3.9))),step=l/count;
+    // Coplanar pour breaks. No overlapping decals or windows in the wall.
+    face(0,l,foot,base+2.25,0,[.195,.187,.175]);
+    for(let row=0;row<3;row++){
+      const y=base+2.25+(seat-base-2.25)*row/3,t=base+2.25+(seat-base-2.25)*(row+1)/3;
+      face(0,l,y,y+.026,0,joint);
+      for(let j=0;j<count;j++){
+        const x=step*j,r=step*(j+1),shade=.93+((i*3+row*5+j*11)%7)*.018;
+        face(x,r-.024,y+.026,t,0,concrete.map(v=>v*shade));
+        face(r-.024,r,y+.026,t,0,joint);
+        if(i===36){
+          const h=y+.67;
+          for(const q of [x+.53,r-.53])face(q-.02,q+.02,h-.02,h+.02,.009,[.082,.081,.076]);
+          const stain=concrete.map(v=>v*(shade-.055)),b=r-.23;
+          m.quad(V(b-.05,t-.45-((j+row)%3)*.21,.008),V(b,t-.51,.008),
+            V(b+.04,t,.008),V(b-.12,t,.008),stain,plain);
+        }
+      }
+    }
+    for(let j=1;j<count;j+=2){
+      const x=j*step-.17,r=x+.34;
+      face(x,r,foot,seat,.075,[.355,.345,.327]);
+      m.quad(V(x,foot),V(x,foot,.075),V(x,seat,.075),V(x,seat),joint,plain);
+      m.quad(V(r,foot,.075),V(r,foot),V(r,seat),V(r,seat,.075),joint,plain);
+    }
+    face(0,l,seat,top,.14,[.24,.245,.242]);
+    m.quad(V(0,seat),V(l,seat),V(l,seat,.14),V(0,seat,.14),joint,plain);
+    m.quad(V(0,top,.14),V(l,top,.14),V(l,top),V(0,top),concrete,Array(4).fill([0,0,9,0]));
+    m.quad(V(0,seat),V(0,seat,.14),V(0,top,.14),V(0,top),concrete,plain);
+    m.quad(V(l,seat,.14),V(l,seat),V(l,top),V(l,top,.14),concrete,plain);
+  }
+}
+export function addBuilding(m,rec,ox=0,oz=0,kit=null,only=false,place=null,quality=0){
   const[b,h0,mh0,q,street,foot]=rec,n=q.length/2,h=h0/10,base=b/10,mh=mh0/10,R=rnd(q[0]*7+q[1]*13+h0),P=[];let ar=0,cx=0,cz=0;
   for(let i=0;i<n;i++)P.push([ox+q[i*2]/10,oz-q[i*2+1]/10]);
   for(let i=0;i<n;i++){const a=P[i],c=P[(i+1)%n];ar+=a[0]*c[1]-c[0]*a[1];cx+=a[0];cz+=a[1]}ar=Math.abs(ar)/2;cx/=n;cz/=n;
@@ -63,12 +153,19 @@ export function addBuilding(m,rec,ox=0,oz=0,kit=null,only=false){
   const house=h<11.5&&ar<270&&!mh;
   if(house){st=0;col=pick(R()<.75?BR:CO)}else if(h<16&&ar>1800){st=2;col=pick(IN)}else if(h<26){st=1;col=pick(R()<.6?BR:CO)}else if(h>70?R()<.72:R()<.35){st=3;col=pick(GL)}else{st=4;col=pick(CO)}let tint=0;const own=KNOWN.get(q[0]+','+q[1]+','+h0);if(own){if(!house&&(h>=16||st!==2))st=h<26&&own[0]===4?1:own[0];if(own[1]||!house)col=own[1]??GL[(q[0]+q[1])%GL.length];if(st===3)tint=own[2]}
   const j=.88+R()*.2;{const g=(col[0]*.3+col[1]*.6+col[2]*.1)*.3;col=own?col.map(v=>v*(.94+(j-.88)*.6)):col.map(v=>(v*.7+g)*j)}
+  // Preserve verified apartment windows on large homes raised above the industrial fallback.
+  const mapped=st===2||(!mh&&ar>1800&&h>=16)?verifiedFront(h0,mh0,q):0;
+  if(mapped)st=mapped;
   let top=base+h;const pitched=house&&n<=10&&ar>28&&fills(P,ar);let wt=pitched?base+h*.74:top;const y0=mh?base+mh:foot??base-3,[bay,unit]=BAY[st];let block=0,seen=false;
+  const profile=place&&st===2&&!own&&!mapped&&!mh&&shedProfile(place,b,h0,q);
   const terminal=b===838&&h0===266&&n===31&&q[0]===5039&&q[1]===3109
-  if(!terminal) for(let i=0;i<n;i++){const a=P[i],c=P[(i+1)%n],l=Math.hypot(c[0]-a[0],c[1]-a[1]);if(l<.05)continue;const H=wt-base,front=street?.includes(i),z=st+sd+(front?20:0)+tint;
+  if(h0===111&&!mh0&&n===46&&q[0]===2238&&q[1]===4740&&q[72]===2286&&q[73]===5166&&q[74]===2133&&q[75]===5120){
+    if(!only)bayPodium(m,P,base,y0,top);
+  }else if(!terminal) for(let i=0;i<n;i++){const a=P[i],c=P[(i+1)%n],l=Math.hypot(c[0]-a[0],c[1]-a[1]);if(l<.05)continue;const H=wt-base,front=!mapped&&street?.includes(i),z=st+sd+(front?20:0)+tint;
     // whole window bays from corner to corner, none on a sliver; a street front holds whole shops, and its first bay the door
     const k=front&&l>unit*bay*.6?Math.max(1,Math.round(l/bay/unit))*unit:Math.round(l/bay),u=64*bay*(block++&15),e=u+Math.max(k*bay,.01);
-    if(!only)m.quad([a[0],y0,a[1]],[c[0],y0,c[1]],[c[0],wt,c[1]],[a[0],wt,a[1]],col,[[u,y0-base,z,H],[e,y0-base,z,H],[e,H,z,H],[u,H,z,H]]);if(kit?.(a,c)){seen=true;wallKit(m,a,c,l,{st,sd,col,H,base,mh,k,bay,front,block:(block-1)&15})}}
+    if(!only&&profile?.[i]){m.hasSheds=true;shedFace(m,a,c,l,col,base,y0,wt,sd,profile[i],quality,front,u,e)}
+    else if(!only)m.quad([a[0],y0,a[1]],[c[0],y0,c[1]],[c[0],wt,c[1]],[a[0],wt,a[1]],col,[[u,y0-base,z,H],[e,y0-base,z,H],[e,H,z,H],[u,H,z,H]]);if(!mapped&&kit?.(a,c)){seen=true;wallKit(m,a,c,l,{st,sd,col,H,base,mh,k,bay,front,block:(block-1)&15})}}
   if(only&&!(pitched&&seen))return;
   if(terminal)garage(m,P,base,top);
   const rc=pick(pitched?SH:RF),none=[0,0,9,0];
@@ -83,7 +180,8 @@ export function addBuilding(m,rec,ox=0,oz=0,kit=null,only=false){
     m.quad(W(a0,b0,ey),W(a0,b1,ey),W(a0+hip,mid,ry),W(a0+hip,mid,ry),gc,g);m.quad(W(a1,b1,ey),W(a1,b0,ey),W(a1-hip,mid,ry),W(a1-hip,mid,ry),gc,g);return}
   const roof=(Q,y,c)=>{const V=Q.map(p=>new THREE.Vector2(p[0],-p[1])),t=THREE.ShapeUtils.triangulateShape(V,[]),o=Q.map(p=>m.v(p[0],y,p[1],0,1,0,c,none));for(const f of t){const[a,b,d]=f,A=V[a],B=V[b],D=V[d];(B.x-A.x)*(D.y-A.y)-(B.y-A.y)*(D.x-A.x)>0?m.i.push(o[a],o[b],o[d]):m.i.push(o[a],o[d],o[b])}};
   roof(P,top,rc);
-  if(!terminal&&h>18&&ar>250){const k=.34+R()*.2,mx=P.map(p=>[cx+(p[0]-cx)*k,cz+(p[1]-cz)*k]),hh=h>60?5:3;for(let i=0;i<n;i++){const a=mx[i],c=mx[(i+1)%n];m.quad([a[0],top,a[1]],[c[0],top,c[1]],[c[0],top+hh,c[1]],[a[0],top+hh,a[1]],rc.map(v=>v*1.15),[none,none,none,none])}roof(mx,top+hh,rc)}
+  // Surveyed roofs carry their OSM way in field 6. Their top already includes the measured roof profile.
+  if(!terminal&&!rec[6]&&h>18&&ar>250){const k=.34+R()*.2,mx=P.map(p=>[cx+(p[0]-cx)*k,cz+(p[1]-cz)*k]),hh=h>60?5:3;for(let i=0;i<n;i++){const a=mx[i],c=mx[(i+1)%n];m.quad([a[0],top,a[1]],[c[0],top,c[1]],[c[0],top+hh,c[1]],[a[0],top+hh,a[1]],rc.map(v=>v*1.15),[none,none,none,none])}roof(mx,top+hh,rc)}
 }
 // Two crowns: a broad one and a tall narrow one. [x,y,z,radius] of four clumps, metres. A far tree has 92 triangles, a near one 156
 const CROWN=[[[0,4.3,0,2.1],[1.25,3.5,.8,1.5],[-1.15,3.7,-.7,1.55],[.15,5.8,-.25,1.45]],[[-.35,3.75,.3,1.6],[.5,4.6,-.35,1.8],[-.3,5.6,.1,1.75],[.15,6.75,0,1.35]]];
@@ -107,6 +205,48 @@ const CARDS=8,mkTree=(kind,lo,cards)=>{const m=new MB(),leaf=[],uv=[],bark=[.13,
   const g=m.geo();if(!lo)g.setAttribute('leaf',new THREE.Float32BufferAttribute(leaf,1));if(cards)g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.shared=true;return g};
 // Four simpler crowns beyond 450 m and in the shadow map. Keep the same centres and trunk.
 const treeDistant=[mkTree(0,2),mkTree(1,2)],treeHi=[mkTree(0,false,true),mkTree(1,false,true)],treeLo=[mkTree(0,true),mkTree(1,true)];/** for the subway's surroundings: near and far trees, broad and narrow, and their heights */export const TREES={hi:treeHi,lo:treeLo,tall:[7.25,8.1]};
+// The tile switches at 450 m from its nearest edge. Collapse each plain
+// crown to its actual distant vertices before then, per tree, so the swap
+// only removes zero-area faces. Leave subway trees and shadow proxies alone.
+const treeMiddle=treeLo.map((g,kind)=>{
+  const far=treeDistant[kind],h=new THREE.BufferGeometry(),to=[];
+  h.shared=true;h.setIndex(g.index);
+  const a=g.attributes.position,b=far.attributes.position;
+  let i=a.count-CROWN[kind].length*60,j=b.count-CROWN[kind].length*24;
+  for(let k=0;k<i;k++)to[k]=k; // identical trunk and limbs
+  for(const c of CROWN[kind]){
+    const axis=(p,k)=>{
+      let d=0;
+      for(let t=1;t<3;t++)if(Math.abs(p.getComponent(k,t)-c[t])>Math.abs(p.getComponent(k,d)-c[d]))d=t;
+      return 2*d+(p.getComponent(k,d)>c[d]?1:0)
+    };
+    const ends=[];
+    for(let k=0;k<24;k++,j++)ends[axis(b,j)]=j;
+    for(let k=0;k<60;k++,i++)to[i]=ends[axis(a,i)]
+  }
+  for(const [name,dest] of [['position','farP'],['normal','farN'],['color','farC']]){
+    const target=g.attributes[name].clone();
+    to.forEach((j,i)=>target.copyAt(i,far.attributes[name],j));
+    h.setAttribute(name,g.attributes[name]);h.setAttribute(dest,target)
+  }
+  return h
+});
+function blendTrees(){
+  const mat=farTree(treeMat),base=mat.onBeforeCompile,key=mat.customProgramCacheKey();
+  mat.customProgramCacheKey=()=>key+'-crown';
+  mat.onBeforeCompile=(s,r)=>{
+    base(s,r);
+    s.vertexShader='attribute vec3 farP,farN,farC;\n'+s.vertexShader
+      .replace('#include <color_vertex>',`#include <color_vertex>
+        float keep=1.-smoothstep(340.,445.,length((modelViewMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xyz));
+        vColor.rgb=mix(farC*instanceColor,vColor.rgb,keep);`)
+      .replace('#include <beginnormal_vertex>','#include <beginnormal_vertex>\nobjectNormal=mix(farN,objectNormal,keep);')
+      .replace('#include <begin_vertex>','#include <begin_vertex>\ntransformed=mix(farP,transformed,keep);')
+      .replace('vUp=normal.y;', 'vUp=objectNormal.y;')
+  };
+  return mat
+}
+
 export const treeMat=new THREE.MeshLambertMaterial({vertexColors:true});export const treeCut={value:0};const treeShade=s=>{s.uniforms.uCut=treeCut;s.uniforms.uSn=U.snow;s.vertexShader='varying float vUp;uniform float uCut;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvUp=normal.y;if(uCut>0.){vec4 o=modelViewMatrix*instanceMatrix*vec4(0.,3.5,0.,1.);transformed*=smoothstep(uCut,uCut*1.7,dot(o.xyz,o.xyz));}');s.fragmentShader='uniform float uSn;varying float vUp;\n'+s.fragmentShader;s.fragmentShader=s.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\ndiffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.17,.14,.12)*(.6+diffuseColor.g),vec3(.74,.77,.82),smoothstep(.15,.75,vUp)*.85),uSn);')};treeMat.onBeforeCompile=treeShade;
 // near crowns: clumps of leaves, and edges broken up where the surface turns away. From one small picture of leaves, which blurs to plain grey with distance, so nothing shimmers
 const leaves=canvasTex(256,256,g=>{const R=rnd(5);g.fillStyle='#6a6a6a';g.fillRect(0,0,256,256);for(let i=0;i<950;i++){const x=R()*256,y=R()*256,l=5+R()*7,a=R()*6.3,v=20+R()*215|0;g.fillStyle=`rgb(${v},${v},${v})`;for(const X of[x-256,x,x+256])for(const Y of[y-256,y,y+256]){if(X<-14||X>270||Y<-14||Y>270)continue;g.beginPath();g.ellipse(X,Y,l,l*.5,a,0,7);g.fill()}}},{repeat:true,aniso:2});leaves.colorSpace=THREE.NoColorSpace;
@@ -122,13 +262,19 @@ export const leafMat=new THREE.MeshLambertMaterial({vertexColors:true,map:sprigT
   s.fragmentShader='varying float vLeaf;varying vec3 vAt,vOn;uniform sampler2D uLeaf;\n'+s.fragmentShader.replace('#include <map_fragment>',`float lf=.5;if(vLeaf>1.5){vec4 t=texture2D(map,vMapUv);if(t.a<.4)discard;lf=t.g;diffuseColor.rgb*=.42+1.3*lf;}
 else if(vLeaf>.5){vec3 w=vOn*vOn;w/=w.x+w.y+w.z;vec3 q=vAt*.36;lf=(texture2D(uLeaf,q.zy).r*w.x+texture2D(uLeaf,q.xz).r*w.y+texture2D(uLeaf,q.xy).r*w.z)*.8;diffuseColor.rgb*=.25+.9*lf;}`).replace('#include <alphatest_fragment>','').replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\nnormal=normalize(vNormal);   // both sides of a panel take the light alike')
    .replace('smoothstep(.15,.75,vUp)*.85),uSn);','smoothstep(.15,.75,vUp+(lf-.5)*1.3)*.85)*(.62+.76*lf),uSn);')};leafMat.customProgramCacheKey=()=>'leaf';
+const canopyMat=canopyMaterial(leaves)
+export function warmCanopy(add){
+ warmFruit(add,treeMat,leafMat)
+ const sample=canopyMesh([[0,0,0,10,100,10,0,0,12,125,0,10,0,10,100],[0,1,2],[]],canopyMat)
+ add(sample)
+}
 const idxCache={};
 function gridIndex(n){if(idxCache[n])return idxCache[n];const N=n+2,a=[];for(let j=0;j<N-1;j++)for(let i=0;i<N-1;i++){const o=j*N+i;a.push(o,o+1,o+N+1,o,o+N+1,o+N)}return idxCache[n]=new THREE.BufferAttribute(N*N>65535?new Uint32Array(a):new Uint16Array(a),1)}
-const AC={w:'#3f6070',f:'#4c5f35',p:'#75834f',a:'#8d8e8c',r:'#78736a'};
+const AC={w:'#3f6070',f:'#6a665a',p:'#75834f',a:'#8d8e8c',r:'#78736a'};
 const LG=new THREE.CircleGeometry(.17,14);LG.shared=true;export const LOFF=new THREE.MeshBasicMaterial({color:0x2a0c0a}),LON=new THREE.MeshBasicMaterial({color:0xff2a18});
 // ---------- the track worker: one for the page, one job at a time, so a job overtaken by eviction or new cuts is simply never sent
 // What a tile's trees and the ties near the train are drawn with: they come and go by distance (fade.js). Ties sink into the painted ones
-const treeFar=farTree(treeMat),leafNear=nearTree(leafMat),tieFar=fading(tieMat,'sink','transformed.y-=.17*smoothstep(30.,51.,D);'),clipFar=fading(gearMat,'clip','transformed.y-=.08*smoothstep(11.,19.,D);'),footFar=fading(gearMat,'foot','transformed.y-=.05*smoothstep(20.,35.,D);',{},true);
+const treeFar=farTree(treeMat),treeBlend=blendTrees(),leafNear=nearTree(leafMat),tieFar=fading(tieMat,'sink','transformed.y-=.17*smoothstep(30.,51.,D);'),clipFar=fading(gearMat,'clip','transformed.y-=.08*smoothstep(11.,19.,D);'),footFar=fading(gearMat,'foot','transformed.y-=.05*smoothstep(20.,35.,D);',{},true);
 const MATS={bridge:bridgeMat,fence:fenceMat,vc:vcMat},UPLOAD=1.5e6,NEARBY=[-1,0,1];   // bytes of new buffers a driving frame may take on
 let worker=null,state=0,live=null,busy=null,jobs=0;   // state: 0 starting, 1 answering, -1 none (the main thread builds)
 function noWorker(why){if(state<0)return;console.warn('track worker unavailable, building on the main thread:',why);state=-1;worker?.terminate();worker=busy=null}
@@ -155,26 +301,36 @@ export class World{
       }
       host.onBeforeRender=trees;
       scene.addEventListener('removed',()=>{if(host.onBeforeRender===trees)host.onBeforeRender=previous});
-      this.cullTrees=true;
+      this.cullTrees=true;this.farCrowns=new FarCrowns(scene);
     }
     this.base=base;this.scene=scene;this.route=route;this.opt=opt;this.tiles=new Map();this.regs=new Map();this.have=new Set(route.tiles.map(k=>k.join()));this.ties=null;this.stat={built:0,sent:0,dropped:0,sendMs:0,applyMs:0,frameMB:0};this.rev=0;this.ready=[];this.eye=null;live=this;busy=null;startWorker();
     const inst=(g,m,n)=>{const o=new THREE.InstancedMesh(g,m,n);o.count=0;o.visible=false;o.frustumCulled=false;o.receiveShadow=true;o.matrixAutoUpdate=false;scene.add(o);return o};
     const tg=tieGeo();this.tieT=new THREE.InstancedBufferAttribute(new Float32Array(3600*3),3);tg.setAttribute('aT',this.tieT);
     this.tieMesh=inst(tg,tieFar,3600);this.clipMesh=inst(clipGeo(),clipFar,1200);this.footMesh=inst(footGeo(),footFar,500);this.tieAt=new THREE.Vector3(1e9)}
-  async far(){const f=new Float32Array(await(await fetch(this.base+'far.json')).json()),[nx,ny,cs,x0,y0]=this.farD=f,g=new THREE.BufferGeometry(),p=new Float32Array(nx*ny*3),c=new Float32Array(nx*ny*3);
-    // The same wet flag marks Lake Ontario and Lake Simcoe. The latter
-    // sits 143 m above datum. Keep its distant mesh just below the near tiles.
-    // Match the local water texture in linear colour space at the Simcoe tile edge.
-    const simcoe=new THREE.Color(AC.w).toArray()
+  async far(){const f=new Float32Array(await(await fetch(this.base+'far.json')).json()),[nx,ny,cs,x0,y0]=this.farD=f,g=new THREE.BufferGeometry();
+    // Match the mapped lake paint, in linear colour space. The horizon
+    // grid uses -500 for both lakes, regardless of their local datum.
+    const water=new THREE.Color(AC.w).toArray()
     const toronto=this.route.line?.map==='toronto'
+    // Only the Toronto 125 m backdrop spanning the harbour owns these points.
+    const sx=(-41500-x0)/cs,sy=(-41000-y0)/cs
+    const shore=toronto&&cs===125&&sx>=0&&sy>=4&&sx+8<nx&&sy+12<ny&&sx%32<=24&&sy%32>=4&&sy%32<=20
+    const p=new Float32Array(3*(nx*ny+(shore?shorePoints:0))),c=new Float32Array(p.length)
     for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
       const k=j*nx+i,v=f[5+k]>900?0:f[5+k],w=v<-400,x=x0+i*cs,y=y0+j*cs
-      const lake=toronto&&y>=60000?141.5:-1
+      const lake=toronto&&y>=60000?143:-1.6
       p.set([x,w?lake:toronto?bed(x,y,v-9):v-9,-y],k*3)
-      c.set(w?(lake>0?simcoe:[.10,.19,.25]):[.23,.26,.17],k*3)
+      c.set(w?water:[.23,.26,.17],k*3)
     }
     const id=[],none=k=>f[5+k]>900/* land too far from every line to be seen: left out */,tri=(i,j)=>{const o=j*nx+i;if(none(o)||none(o+1)||none(o+nx)||none(o+nx+1))return;id.push(o,o+1,o+nx+1,o,o+nx+1,o+nx)};for(let j=0;j<ny-1;j++)for(let i=0;i<nx-1;i++)tri(i,j);
+    const ridge=shore?harbourLand(p,c,nx*ny):[]
+    id.push(...ridge)
     g.setAttribute('position',new THREE.BufferAttribute(p,3));g.setAttribute('color',new THREE.BufferAttribute(c,3));g.setIndex(id);g.computeVertexNormals();
+    // The adjacent dry horizon is nine metres lower. Do not let its
+    // sloping triangles tilt the lighting of a flat water patch.
+    const normals=g.attributes.normal
+    for(let k=0;k<nx*ny;k++)if(f[5+k]<-400)normals.setXYZ(k,0,1,0)
+    for(let k=nx*ny;k<normals.count;k++)normals.setXYZ(k,0,1,0)
     // Keep each 4 km patch's original culling sphere, but store its indices
     // contiguously. Normals were computed above in the original grid order.
     const P=32,v=new THREE.Vector3(),patches=[],bounds=new THREE.Box3();
@@ -183,6 +339,7 @@ export class World{
       const i1=Math.min(I+P,nx-1),j1=Math.min(J+P,ny-1),b=new THREE.Box3();
       id.length=0;
       for(let j=J;j<j1;j++)for(let i=I;i<i1;i++)tri(i,j);
+      if(shore&&sx>=I&&sx<i1&&sy>=J&&sy<j1)id.push(...ridge)
       if(!id.length)continue;
       for(let j=J;j<=j1;j++)for(let i=I;i<=i1;i++)b.expandByPoint(v.fromArray(p,(j*nx+i)*3));
       bounds.union(b);
@@ -217,21 +374,45 @@ export class World{
         const key=x+',-5'
         if(data[key])data[key]=bank(data[key],x,-5)
       }
+      if(this.route.line?.map==='toronto'){
+        const lots=cityLots(data)
+        for(const [key,list] of lots)urbanLots.set(data[key],list)
+      }
       return data
     })};r.p.catch(()=>this.regs.delete(k));this.regs.set(k,r)}return r.p}
+  // A tier change only affects relief geometry on tiles with a verified
+  // profile match. Keep the mesh, material, seated records and collision data.
+  buildingBatch(t){
+    const tex=this.opt.tex,level=tex>1024?2:tex>512?1:0,m=new MB(1);
+    for(const b of t.solid)addBuilding(m,b,0,0,null,false,t,level);
+    if(m.empty)return;
+    if(t.shedBatch){
+      const old=t.shedBatch.geometry;t.shedBatch.geometry=m.geo();old.dispose();
+    }else{
+      const o=new THREE.Mesh(m.geo(),buildMat);o.castShadow=o.receiveShadow=true;t.g.add(o);
+      if(m.hasSheds)t.shedBatch=o;
+    }
+    if(t.shedBatch)t.shedTex=tex;
+  }
   update(cam,R,budget=6){setTreeReach(R);for(const[k,r]of this.regs)if(Math.hypot((r.I*4+2)*TS-cam.x,(r.J*4+2)*TS+cam.z)>R+3200)this.regs.delete(k);const cx=cam.x/TS,cz=-cam.z/TS,r=R/TS,want=[];
     for(let i=Math.floor(cx-r);i<=cx+r;i++)for(let j=Math.floor(cz-r);j<=cz+r;j++){const d=Math.hypot(i+.5-cx,j+.5-cz),k=i+','+j;if(d<r&&this.have.has(k)&&!this.tiles.has(k))want.push([d,k,i,j])}
     want.sort((a,b)=>a[0]-b[0]);for(const[,k,i,j]of want.slice(0,4)){if([...this.tiles.values()].filter(t=>t.state===0).length>5)break;const t={state:0,i,j};this.tiles.set(k,t);this.region(i,j).then(d=>{t.data=d[k];t.state=1}).catch(()=>{this.fails=(this.fails||0)+1;t.state=3;setTimeout(()=>{if(this.tiles.get(k)===t)this.tiles.delete(k)},2000)})}
-    const t0=performance.now();for(const[k,t]of this.tiles){const d=Math.hypot(t.i+.5-cx,t.j+.5-cz);
-      if(d>r+1){if(t.g){this.scene.remove(t.g);t.g.traverse(o=>{if(o.isInstancedMesh)o.dispose();if(o.geometry&&!o.geometry.shared)o.geometry.dispose();if(o.own){o.material.map.dispose();o.material.dispose()}})}this.tiles.delete(k);continue}
+    const t0=performance.now();let stale=null,nearest=Infinity;for(const[k,t]of this.tiles){const d=Math.hypot(t.i+.5-cx,t.j+.5-cz);
+      if(d>r+1){if(t.g){if(t.trackEdges?.length)updateTrackEdges(this,t,null);this.scene.remove(t.g);t.g.traverse(o=>{if(o.isInstancedMesh)o.dispose();if(o.geometry&&!o.geometry.shared)o.geometry.dispose();if(o.own){o.material.map.dispose();o.material.dispose()}})}this.tiles.delete(k);continue}
       if(t.state===1&&performance.now()-t0<budget){this.build(t);t.state=2}
-      if(t.g){if(t.stripes)t.stripes.visible=d*TS<680;if(t.kit)t.kit.visible=d*TS<700;t.rail.visible=d*TS<1500;const dn=TS*Math.hypot(Math.max(0,Math.abs(t.i+.5-cx)-.5),Math.max(0,Math.abs(t.j+.5-cz)-.5));for(const o of t.tree){o.visible=dn<treeReach.value.y;o.geometry=(dn>450?treeDistant:treeLo)[o.crown];o.leafy.visible=dn<treeReach.value.x*1.18;if(o.leafy.visible&&!o.subset)leafyRange(o,cam.x-t.g.position.x,cam.z-t.g.position.z,treeReach.value.x*1.18);o.shadowProxy.visible=d<1.1}}}
+      if(t.shedBatch&&t.shedTex!==this.opt.tex&&d<nearest){stale=t;nearest=d}
+      if(t.g){if(t.stripes)t.stripes.visible=d*TS<680;if(t.kit)t.kit.visible=d*TS<700;t.rail.visible=d*TS<1500;const dn=TS*Math.hypot(Math.max(0,Math.abs(t.i+.5-cx)-.5),Math.max(0,Math.abs(t.j+.5-cz)-.5));for(const o of t.tree){o.visible=dn<treeReach.value.y;o.geometry=(dn>450?treeDistant:treeMiddle)[o.crown];o.material=dn>450?treeFar:treeBlend;o.leafy.visible=dn<treeReach.value.x*1.18;if(o.leafy.visible&&!o.subset)leafyRange(o,cam.x-t.g.position.x,cam.z-t.g.position.z,treeReach.value.x*1.18);o.shadowProxy.visible=d<1.1}}}
+    // At most one retained batch per frame, nearest first, within the tile budget.
+    if(stale&&performance.now()-t0<budget)this.buildingBatch(stale);
     this.eye=cam;this.apply(budget);this.pump();
     if(cam.distanceTo(this.tieAt)>8){this.tieAt.copy(cam);this.placeTies(cam)}}
   treeView(camera,sun){
     const eye=camera.position,shadow=sun?.shadow;
     treeClip.setFromProjectionMatrix(treeView.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+    this.woodside?.clipWood(treeClip,eye);
     this.farView(treeClip);
+    for(const t of this.tiles.values())if(t.g)t.canopy?.clipCrowns?.(treeClip,t.g.position)
+    for(const t of this.tiles.values())if(t.fruit)showFruit(t,eye,treeClip,this.opt.tex>512);
     let lightPlanes=null;
     if(sun?.castShadow&&(shadow.needsUpdate||shadow.autoUpdate)){
       if(!shadow.map)shadow.camera.updateProjectionMatrix();
@@ -239,12 +420,18 @@ export class World{
       lightPlanes=shadow.getFrustum().planes;
     }
     for(const t of this.tiles.values())if(t.g)for(const o of t.tree){
-      if(!o.visible||!o.subset)continue;
+      if(!o.visible)continue;
+      // Disable the source on layer zero while leaving its shadow child
+      // visible to the light on layer seven.
+      o.layers.disable(0);
       const origin=t.g.position;
-      if(lightPlanes&&o.shadowProxy.visible)shadowSubset(o,origin,lightPlanes);
+      if(lightPlanes&&o.subset&&o.shadowProxy.visible)shadowSubset(o,origin,lightPlanes);
       treeBounds.copy(o.boundingSphere);treeBounds.center.add(origin);
-      if(treeClip.intersectsSphere(treeBounds))updateSubset(o,origin,eye,treeReach.value,treeClip.planes);
+      if(!treeClip.intersectsSphere(treeBounds))continue;
+      if(o.subset)updateSubset(o,origin,eye,treeReach.value,treeClip.planes);
+      this.farCrowns.add(o,origin);
     }
+    this.farCrowns.finish();
   }
   get pending(){let n=0;for(const t of this.tiles.values())if(t.state<2||t.state===3||t.trk||t.str)n++;return n}
   height(t,x,z){return heightAt(t,x,z)}
@@ -255,28 +442,41 @@ export class World{
     const G=new THREE.BufferGeometry();G.setAttribute('position',new THREE.BufferAttribute(p,3));G.setAttribute('normal',new THREE.BufferAttribute(nm,3));G.setAttribute('uv',new THREE.BufferAttribute(uv,2));G.setIndex(gridIndex(n));if(d.flip)bankFaces(G,n,d.flip);
     const covered=t.i===-29&&t.j===13&&n===101&&this.route.line?.map==='toronto'
     const pavement=covered?roadCover(G,d):d
+    const surface=surfaceWater(d,t.i,t.j,this.route.line?.map)
+    const city=t.city=cityCells(urbanLots.get(t.data))
+    const station=this.route.line?.map==='toronto'&&unionTile(t.i,t.j)?t:null
     const river=this.route.line?.map==='toronto'&&lowerDon(g,t.i,t.j);
-    const near=n>50&&!d.lo/* fine ground for a distant bridge, without the close-up paint */,highways=motorways(pavement.r,t.i,t.j),nodes=near&&(this.opt.tex>=1024||highways.size)?new Map():null,tm=new THREE.Mesh(G,groundMat(this.paint(d,near?this.opt.tex:256,nodes,river,this.lots?.[t.i+','+t.j],highways)));tm.own=true;t.repaint=()=>{const L=this.lots?.[t.i+','+t.j];if(!L)return;const o=tm.material.map;tm.material.map=this.paint(d,near?this.opt.tex:256,near&&this.opt.tex>=1024?new Map():null,river,L,highways);o.dispose()};tm.receiveShadow=true;g.add(tm);t.earth=tm.material;
+    const near=n>50&&!d.lo/* fine ground for a distant bridge, without the close-up paint */,highways=motorways(pavement.r,t.i,t.j),nodes=near&&(this.opt.tex>=1024||highways.size)?new Map():null,tm=new THREE.Mesh(G,groundMat(this.paint(surface,near?this.opt.tex:256,nodes,river,this.lots?.[t.i+','+t.j],highways,station,city)));tm.own=true;t.repaint=()=>{const L=this.lots?.[t.i+','+t.j];if(!L)return;const o=tm.material.map;tm.material.map=this.paint(surface,near?this.opt.tex:256,near&&this.opt.tex>=1024?new Map():null,river,L,highways,station,city);o.dispose()};tm.receiveShadow=true;g.add(tm);t.earth=tm.material;
     if(nodes||covered){const paint=new MB();if(covered)highwayEnds(paint,pavement.h);if(nodes)markRoads(paint,pavement,nodes,t.i,t.j,highways,this.opt.tex<1024);if(!paint.empty){t.stripes=new THREE.Mesh(paint.geo(),vcMat);t.stripes.receiveShadow=true;g.add(t.stripes)}}
-    const m=new MB(1),kit=this.opt.tex>512?trackSide(d):null,km=new MB(1);t.solid=[];for(const r of d.b)if(!skipBuilding(t,r)){const b=seated(t,r);addBuilding(m,b);if(kit)addBuilding(km,b,0,0,kit,true);t.solid.push(b)}if(kit)for(const r of this.towers?.get(t.i+','+t.j)??[])addBuilding(km,r,0,0,kit,true);   // the skyline draws the towers themselves
-    for(const q of[m,km])if(!q.empty){const o=new THREE.Mesh(q.geo(),buildMat);o.castShadow=o.receiveShadow=true;g.add(o);if(q===km)t.kit=o}
+    const kit=this.opt.tex>512?trackSide(d):null,km=new MB(1);t.solid=[];for(const r of d.b)if(!skipBuilding(t,r)){const b=seated(t,r);if(kit)addBuilding(km,b,0,0,kit,true);t.solid.push(b)}if(kit)for(const r of this.towers?.get(t.i+','+t.j)??[])addBuilding(km,r,0,0,kit,true);   // the skyline draws the towers themselves
+    this.buildingBatch(t);
+    if(!km.empty){const o=new THREE.Mesh(km.geo(),buildMat);o.castShadow=o.receiveShadow=true;g.add(o);t.kit=o}
     t.runs=d.k.map(k=>{const q=[];let s=0;for(let i=0;i<k[1].length;i+=3){const v={x:k[1][i]/100,z:-k[1][i+1]/100,y:k[1][i+2]/100,f:k[2][i/3]};if(q.length)s+=Math.hypot(v.x-q.at(-1).x,v.z-q.at(-1).z);v.s=s;q.push(v)}
       q.forEach((v,i)=>{const a=q[Math.max(0,i-1)],b=q[Math.min(q.length-1,i+1)],l=Math.hypot(b.x-a.x,b.z-a.z)||1;v.tx=(b.x-a.x)/l;v.tz=(b.z-a.z)/l});return{q,a:k[3],b:k[4]}});
     t.route=d.k.map(k=>k[0]);   // kept here: the minimap drops t.md once it has drawn a tile
     t.ctx=tileContext(this.route.line?.id,t.i,t.j,t.n,t.h,t.runs,d);
     t.rail=new THREE.Group();g.add(t.rail);this.wantTracks(t);this.structures(t,d);t.xg=(d.x||[]).map(x=>this.crossing(t,x));
+    // The King Liberty south stair tower was added after the Toronto tree bake.
+    const kingSouth=t.i===-6&&t.j===-1&&this.route.line?.map==='toronto'
     // Two crowns protruded through the new Kodak Building 9 facade.
     const kodak=t.i===-18&&t.j===9&&this.route.line?.map==='toronto'
-    t.tree=[];if(d.t.length){const c=d.t.length/3,groups=2;for(let k=0;k<groups;k++){const im=new THREE.InstancedMesh(treeLo[k],treeFar,Math.ceil(c/groups)),M=new THREE.Matrix4(),q=new THREE.Quaternion(),Y=new THREE.Vector3(0,1,0),co=new THREE.Color();let w=0;for(let i=k;i<c;i+=groups){if(highways.size&&onMotorway(highways,d.t[i*3],d.t[i*3+1]))continue;if(kodak&&((d.t[i*3]===4628&&d.t[i*3+1]===3503)||(d.t[i*3]===4530&&d.t[i*3+1]===3215)))continue;if(covered&&d.t[i*3]===3993&&d.t[i*3+1]===4051)continue;const R=rnd(i*31+d.t[i*3]),s=.75+R()*.75;q.setFromAxisAngle(Y,R()*6.3);M.compose(new THREE.Vector3(d.t[i*3]/10,d.t[i*3+2]/10-.1,-d.t[i*3+1]/10),q,new THREE.Vector3(s,s*(.85+R()*.4),s));im.setMatrixAt(w,M);im.setColorAt(w++,co.setRGB(.8+R()*.55,.85+R()*.4,.7+R()*.5))}if(!w)continue;im.count=w;im.computeBoundingSphere();im.crown=k;treeShadow(im);g.add(im);t.tree.push(im);const hi=im.leafy=new THREE.InstancedMesh(treeHi[k],leafNear,1);hi.compact=w>=64;hi.instanceMatrix=hi.compact?im.instanceMatrix.clone():im.instanceMatrix;hi.instanceColor=hi.compact?im.instanceColor.clone():im.instanceColor;hi.count=w;hi.boundingSphere=im.boundingSphere;hi.receiveShadow=im.receiveShadow;hi.visible=false;if(this.cullTrees)prepareSubset(im);g.add(hi)}}
+    if(d.fruit)t.fruit=fruitBatches(g,d.fruit,treeMat,leafMat)
+    if(d.canopy)g.add(t.canopy=canopyMesh(d.canopy,canopyMat,d.lpOrigin))
+    t.tree=[];if(d.t.length){const c=d.t.length/3,groups=2;for(let k=0;k<groups;k++){const im=new THREE.InstancedMesh(treeMiddle[k],treeBlend,Math.ceil(c/groups)),M=new THREE.Matrix4(),q=new THREE.Quaternion(),Y=new THREE.Vector3(0,1,0),co=new THREE.Color();let w=0;for(let i=k;i<c;i+=groups){if(highways.size&&onMotorway(highways,d.t[i*3],d.t[i*3+1]))continue;if(station&&onUnionFloor(t.i*TS+d.t[i*3]/10,t.j*TS+d.t[i*3+1]/10))continue;if(kingSouth&&d.t[i*3]===1522&&d.t[i*3+1]===151)continue;if(kodak&&((d.t[i*3]===4628&&d.t[i*3+1]===3503)||(d.t[i*3]===4530&&d.t[i*3+1]===3215)))continue;if(covered&&d.t[i*3]===3993&&d.t[i*3+1]===4051)continue;const R=rnd(i*31+d.t[i*3]),s=.75+R()*.75;
+        const row=d.lpRows?.[i-c+d.lpRows.length]
+        const rise=row?(.72+R()*.58)*row[1]/255:1
+        q.setFromAxisAngle(Y,R()*6.3);M.compose(new THREE.Vector3(d.t[i*3]/10,d.t[i*3+2]/10-.1,-d.t[i*3+1]/10),q,new THREE.Vector3(s,s*(.85+R()*.4)*rise,s));im.setMatrixAt(w,M);im.setColorAt(w++,co.setRGB(.8+R()*.55,.85+R()*.4,.7+R()*.5))}if(!w)continue;im.count=w;im.computeBoundingSphere();im.crown=k;treeShadow(im);g.add(im);t.tree.push(im);const hi=im.leafy=new THREE.InstancedMesh(treeHi[k],leafNear,1);hi.compact=w>=64;hi.instanceMatrix=hi.compact?im.instanceMatrix.clone():im.instanceMatrix;hi.instanceColor=hi.compact?im.instanceColor.clone():im.instanceColor;hi.count=w;hi.boundingSphere=im.boundingSphere;hi.receiveShadow=im.receiveShadow;hi.visible=false;if(this.cullTrees)prepareSubset(im);g.add(hi)}}
     g.traverse(o=>{o.updateMatrix();o.matrixAutoUpdate=false});g.updateMatrixWorld(true);for(const x of t.xg)for(const a of x.arms)a.matrixAutoUpdate=true;this.scene.add(g);t.md=d;t.data=null;this.stat.built++}
   /** outlines of parking lots by tile (tools/bake_lots.py). Tiles already there are painted again */
   setLots(lots){this.lots=lots;for(const t of this.tiles.values())if(t.g)t.repaint?.()}
-  paint(d,S,nodes,river,lots,highways){const k=S/5000;return canvasTex(S,S,g=>{g.fillStyle='#7f8463';g.fillRect(0,0,S,S);const poly=(q,c)=>{g.beginPath();for(let i=0;i<q.length;i+=2)g.lineTo(q[i]*k,S-q[i+1]*k);if(c)g.closePath()};
+  paint(d,S,nodes,river,lots,highways,station,city){const k=S/5000;return canvasTex(S,S,g=>{g.fillStyle='#7f8463';g.fillRect(0,0,S,S);paintCity(g,S,city);const poly=(q,c)=>{g.beginPath();for(let i=0;i<q.length;i+=2)g.lineTo(q[i]*k,S-q[i+1]*k);if(c)g.closePath()};
     for(const[c,q]of d.a){if(c==='w')continue;g.fillStyle=AC[c];poly(q,1);g.fill()}
+    if(d.lp){paintLand(g,d,S);paintBanks(g,d,S)}
+    if(station)paintUnion(g,S,station.i,station.j)
     if(lots){for(const q of lots){poly(q,1);g.strokeStyle='#a9a69b';g.lineWidth=7*k;g.stroke()}g.fillStyle='#626161';for(const q of lots){poly(q,1);g.fill()}}
     g.lineCap=g.lineJoin='round';g.strokeStyle='#6f6c62';g.lineWidth=60*k;for(const r of d.k){g.beginPath();for(let i=0;i<r[1].length;i+=3)g.lineTo(r[1][i]/10*k,S-r[1][i+1]/10*k);g.stroke()}
     const bank=river&&river(g,S,AC.w);for(const[c,w,q]of d.r)if(c==='v'){g.strokeStyle=bank?bank(q):AC.w;g.lineWidth=w*k;poly(q);g.stroke()}for(const[c,q]of d.a)if(c==='w'){g.fillStyle=bank?bank(q):AC.w;poly(q,1);g.fill()}
-    paintRoads(g,d.r,S,nodes,highways)
+    paintRoads(g,d.r,S,nodes,highways,true)
   })}
   /** switches.js: stretches of bed, ties and rail that it draws itself. Rebuilds the track of tiles already there */
   setCuts(map){this.cuts=map;this.rev++;this.tieAt.set(1e9,0,0);for(const t of this.tiles.values())if(t.g&&t.runs)this.wantTracks(t);this.pump()}
@@ -286,7 +486,7 @@ export class World{
   wantTracks(t){if(state<0){t.trk=null;this.tracks(t)}else t.trk={rev:this.rev,route:t.route,sent:false}}
   /** the same, here and now */
   tracks(t,route=t.route){this.mount(t,trackGeo(t,this.cuts,route,(t,a,b,S)=>railBridge(this,t,a,b,S)))}
-  mount(t,G){for(const o of t.bed||[]){o.removeFromParent();o.geometry.dispose()}t.bed=[];this.tieAt.x=1e9;   // place the near ties again, even standing still
+  mount(t,G){updateTrackEdges(this,t,G);for(const o of t.bed||[]){o.removeFromParent();o.geometry.dispose()}t.bed=[];this.tieAt.x=1e9;   // place the near ties again, even standing still
     if(!G)return;const b=new THREE.Mesh(G.bed,bedMat);b.receiveShadow=true;hang(b,t.g);const rm=new THREE.Mesh(G.rail,railMat);hang(rm,t.rail);t.bed.push(b,rm);if(G.extra){const s=new THREE.Mesh(G.extra,vcMat);s.castShadow=s.receiveShadow=true;hang(s,t.g);t.bed.push(s)}}
   /** send the worker the most wanted job: bed and rails before bridges, nearest first */
   pump(){if(busy&&performance.now()-busy.at>15000)noWorker('a job never came back');if(state!==1||busy||live!==this)return;let best=null,kind,bd=1e18;const c=this.eye;
@@ -345,8 +545,8 @@ export class World{
       const M=new MB(),A=w*1.02+.9;for(let i=0;i<6;i++)M.box(0,0,(i+.5)*A/6,.07,.12,A/6,i%2?[.85,.12,.08]:[.94,.94,.92]);M.box(0,0,-.5,.2,.3,.8,[.3,.3,.3]);const arm=new THREE.Group(),m=new THREE.Mesh(M.geo(),vcMat);m.castShadow=true;arm.add(m);arm.position.set(o[0]-dx*s*.0+dx*s*.2,p[1]+1.05,o[2]+dz*s*.2);const inw=e?1:-1;arm.userData.y=Math.atan2(nx*inw,nz*inw);t.g.add(arm);arms.push(arm)}
     const o=new THREE.Mesh(S.geo(),vcMat);o.receiveShadow=o.castShadow=true;t.g.add(o);const c=P[n>>1];return{x:t.i*TS+c[0],y:c[1],z:-t.j*TS+c[2],dx,dz,arms,lamps,twin:mx===undefined?null:[mx/10,-my/10,Math.hypot(t.i*TS+c[0]-mx/10,t.j*TS-c[2]-my/10)],down:0,half:L/2-8,on:false}}
   /** 3D ties near the camera, with fastenings and rail feet on the nearest; everything further is painted on the bed */
-  placeTies(c){const M=new THREE.Matrix4(),R=Math.min(this.opt.ties,62),T=this.tieT.array;let n=0,nc=0,nf=0;for(const t of this.tiles.values()){if(!t.runs||!t.g||!t.bed)continue;const ox=t.g.position.x,oz=t.g.position.z;if(Math.abs(ox+250-c.x)>250+R||Math.abs(oz-250-c.z)>250+R)continue;
-      for(let ri=0;ri<t.runs.length;ri++){const r=t.runs[ri],route=t.route[ri];for(let i=0;i<r.q.length-1;i++){const a=r.q[i],b=r.q[i+1],sx=b.x-a.x,sz=b.z-a.z,h=clamp(((c.x-ox-a.x)*sx+(c.z-oz-a.z)*sz)/(sx*sx+sz*sz||1),0,1),dist=Math.hypot(a.x+sx*h+ox-c.x,a.z+sz*h+oz-c.z);if(dist>R)continue;if(!ownsSpan(r,i+1))continue;const cut=this.cutsAt(t,a,b);let ya=0,yb=0,whole=true;for(const o of cut||[])if(o.k==='y'){const fl=(b.x-a.x)*o.dx+(b.z-a.z)*o.dz<0;ya=fl?o.y1:o.y0;yb=fl?o.y0:o.y1}else whole=false;
+  placeTies(c){const M=new THREE.Matrix4(),R=Math.min(this.opt.ties,62),T=this.tieT.array;let n=0,nc=0,nf=0;for(const t of this.tiles.values()){if(!t.runs||!t.g||!t.bed?.length)continue;const ox=t.g.position.x,oz=t.g.position.z;if(Math.abs(ox+250-c.x)>250+R||Math.abs(oz-250-c.z)>250+R)continue;
+      for(let ri=0;ri<t.runs.length;ri++){const r=t.runs[ri],route=t.route[ri];for(let i=0;i<r.q.length-1;i++){const a=r.q[i],b=r.q[i+1],sx=b.x-a.x,sz=b.z-a.z,h=clamp(((c.x-ox-a.x)*sx+(c.z-oz-a.z)*sz)/(sx*sx+sz*sz||1),0,1),dist=Math.hypot(a.x+sx*h+ox-c.x,a.z+sz*h+oz-c.z);if(dist>R)continue;if(r.hiddenSpans?.has(i+1))continue;const cut=this.cutsAt(t,a,b);let ya=0,yb=0,whole=true;for(const o of cut||[])if(o.k==='y'){const fl=(b.x-a.x)*o.dx+(b.z-a.z)*o.dz<0;ya=fl?o.y1:o.y0;yb=fl?o.y0:o.y1}else whole=false;
         const dx=b.x-a.x,dy=b.y+yb-a.y-ya,dz=b.z-a.z,l=Math.hypot(dx,dz);
         if(whole&&b.s-a.s<60&&dist<45&&nf<500&&l>.01){M.set(dz/l,0,dx,ox+a.x+dx/2, 0,1,dy,a.y+ya+dy/2, -dx/l,0,dz,oz+a.z+dz/2, 0,0,0,1);this.footMesh.setMatrixAt(nf++,M)}
         const near=a.s+h*(b.s-a.s);for(let s=Math.ceil((Math.max(a.s,near-R-1)-FIRST)/PITCH)*PITCH+FIRST,s1=Math.min(b.s,near+R+1);s<s1&&n<3600;s+=PITCH){const u=(s-a.s)/(b.s-a.s);if(cut?.some(o=>{if(o.k!=='plain'&&o.k!=='gone')return false;const w=(b.x-a.x)*o.dx+(b.z-a.z)*o.dz<0?1-u:u;return w>o.a&&w<o.b}))continue;

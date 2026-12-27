@@ -1,3 +1,10 @@
+import{paved}from'./city_ground.js';
+import{onUnionFloor,unionTile}from'./union_floor.js';
+import {TREES,leafMat} from './world.js'
+import {seedWoods,receivePower} from './woodsides.js'
+import {seedMargins} from './land_paint.js'
+import {seedReeds} from './land_banks.js'
+import {surfaceWater} from './culvert_water.js'
 // Things that stand beside the track: huts, cabinets, cable troughs, fences, mileposts, yard stock and light masts.
 // Each tile's places are worked out once from its own data (so they never move), then copied into one InstancedMesh per kind.
 import{growing,fading}from'./fade.js';
@@ -5,7 +12,7 @@ import * as THREE from 'three';import{MB,rnd,canvasTex,clamp}from'./util.js';imp
 const MILE=1609.34,WQ=402.3; // quarter mile: where the CROR puts a whistle post before a crossing
 /** how far from the camera each kind is drawn, and room for how many */
 const STEP=12;   // metres between two renewals of the lists. Everything has faded out this much, and the 8 m until the next look, before its reach ends
-const KIND={fence:[260,2400],scrub:[330,1300],sapling:[330,420],grass:[110,1700],stalk:[130,500],trough:[220,900],hut:[800,80],cab:[500,160],box:[300,160],ties:[500,60],rails:[500,60],mast:[1000,160],post:[600,80]};
+const KIND={fence:[260,2400],scrub:[330,1300],sapling:[330,420],broad:[245,136],grass:[110,1700],stalk:[130,500],trough:[220,900],hut:[800,80],cab:[500,160],box:[300,160],ties:[500,60],rails:[500,60],mast:[1000,160],post:[600,80]};
 const link=canvasTex(64,64,g=>{g.strokeStyle='#aeb3b5';g.lineWidth=5;g.beginPath();for(const k of[-64,0,64]){g.moveTo(k,0);g.lineTo(k+64,64);g.moveTo(k+64,0);g.lineTo(k,64)}g.stroke()},{repeat:true});
 // leaves of wild scrub (two pictures) and of a young tree, on stems that fan out from the ground: a ragged outline with gaps in it
 const wilds=canvasTex(1024,512,g=>{const R=rnd(23);
@@ -44,7 +51,22 @@ function shapes(){const make=f=>{const m=new MB();f(m);return m.geo()},r=rnd(11)
     frame:make(m=>{m.box(-1.5,.85,0,.07,2.1,.07,GR,0,true);m.box(0,1.84,0,3,.045,.045,GR)}),
     scrub:cards(4.6,3.6,[[0,.375],[.375,.75]]),sapling:cards(4,8,[[.75,1]]),
     trough:make(m=>{for(const x of[-1,0,1])m.box(x,-.4,0,.965,1,.46,x?CON:CON.map(v=>v*.92),0,true)}),
-    hut:make(m=>{m.box(0,0,0,3.3,.3,2.9,CON,0,true);m.box(0,1.45,0,2.8,2.6,2.4,ALU,0,true);m.box(0,2.84,0,3.05,.18,2.65,GR);m.box(-.55,1.2,1.21,.85,2.0,.04,DG);m.box(.75,1.75,1.22,.6,.45,.06,GR);m.box(1.46,1.0,0,.14,.9,.8,GR);m.box(-.55,.2,1.5,1.0,.1,.6,CON);for(const x of[-1.39,1.39])m.box(x,1.45,1.205,.07,2.6,.03,GR)}),
+    hut:make(m=>{m.box(0,0,0,3.3,.3,2.9,CON,0,true);m.box(0,1.45,0,2.8,2.6,2.4,ALU,0,true);
+      // The cab looks down onto these relay huts. Estimated folded sheet
+      // roof, with all joints inside the previous box and one shared mesh.
+      const a=1.525,b=1.325,y=2.93,w=2*a/6
+      const strip=(l,r,c)=>m.quad([l,y,b],[r,y,b],[r,y,-b],[l,y,-b],c)
+      for(let i=0;i<6;i++){
+        const x=-a+i*w
+        strip(x,x+.034,DG)
+        strip(x+.034,x+w,i%2?[.245,.265,.275]:[.274,.293,.30])
+      }
+      for(const s of[-1,1]){
+        m.quad([-a*s,2.75,b*s],[a*s,2.75,b*s],[a*s,y,b*s],[-a*s,y,b*s],GR)
+        m.quad([a*s,2.75,b*s],[a*s,2.75,-b*s],[a*s,y,-b*s],[a*s,y,b*s],GR)
+      }
+      m.quad([-a,2.75,-b],[a,2.75,-b],[a,2.75,b],[-a,2.75,b],GR)
+      m.box(-.55,1.2,1.21,.85,2.0,.04,DG);m.box(.75,1.75,1.22,.6,.45,.06,GR);m.box(1.46,1.0,0,.14,.9,.8,GR);m.box(-.55,.2,1.5,1.0,.1,.6,CON);for(const x of[-1.39,1.39])m.box(x,1.45,1.205,.07,2.6,.03,GR)}),
     cab:make(m=>{m.box(0,.05,0,1.5,.2,.9,CON,0,true);m.box(0,.95,0,1.15,1.55,.6,ALU,0,true);m.box(0,1.76,0,1.25,.08,.72,GR);for(const x of[-.02,.02])m.box(x,.95,.31,.02,1.4,.01,DG);for(const x of[-.14,.14])m.box(x,1.0,.32,.04,.16,.02,DG)}),
     box:make(m=>{m.box(0,.35,0,.09,.8,.09,DG,0,true);m.box(0,.95,0,.5,.55,.28,GR);m.box(0,1.25,0,.56,.06,.34,DG)}),
     ties:make(m=>{for(const x of[-.8,.8])m.box(x,.06,0,.18,.12,2.0,WOOD,0,true);for(let k=0;k<3;k++)for(let i=0;i<6-k;i++)m.box((r()-.5)*.08,.22+k*.19,(i-(5-k)/2)*.3,2.6,.18,.25,WOOD.map(v=>v*(.8+r()*.6)),0,true)}),
@@ -82,12 +104,40 @@ export class Corridor{
     const g=shapes(),mk=(geo,mat,n,shadow)=>{const m=new THREE.InstancedMesh(geo,mat,n);m.count=0;m.frustumCulled=false;m.receiveShadow=true;m.castShadow=!!shadow;this.group.add(m);return m};
     this.pools={};this.mesh={};this.reach={};const own=(k,mat)=>{let G;
       // At zero height leaning blades still form triangles on the ground.
-      if(k==='grass'||k==='stalk'){const reach={value:1e6};G={reach,mat:fading(mat,'blade','transformed.y*=1.-smoothstep(uReach*.6,uReach,D); transformed.xz*=1.-smoothstep(uReach*.9,uReach,D);',{uReach:reach},false,'grass')}}else G=growing(mat,k==='scrub'||k==='sapling'?'scrub':'');
-      (this.reach[k]??=[]).push(G.reach);return G.mat};for(const k in KIND)this.mesh[k]=[mk(g[k],own(k,k==='fence'?linkMat:k==='scrub'||k==='sapling'?wildMat:vcMat),KIND[k][1],k==='hut'||k==='cab'||k==='ties')];
+      if(k==='grass'||k==='stalk'){const reach={value:1e6};G={reach,mat:fading(mat,'blade','transformed.y*=1.-smoothstep(uReach*.6,uReach,D); transformed.xz*=1.-smoothstep(uReach*.9,uReach,D);',{uReach:reach},false,'grass')}}else G=growing(mat,k==='broad'?(this.lite?'':'leaf'):k==='scrub'||k==='sapling'?'scrub':'');
+      (this.reach[k]??=[]).push(G.reach);return G.mat};g.broad=TREES.hi[0];for(const k in KIND)this.mesh[k]=[mk(g[k],own(k,k==='broad'?leafMat:k==='fence'?linkMat:k==='scrub'||k==='sapling'?wildMat:vcMat),KIND[k][1],k==='hut'||k==='cab'||k==='ties')];
+    // Compile the tinted foliage variant even when the first tile is bare.
+    for(const k of ['broad','scrub','sapling'])this.mesh[k][0].setColorAt(0,tint)
     this.mesh.fence.push(mk(g.frame,own('fence',vcMat),KIND.fence[1]));const b=mk(g.board,own('post',boardMat),KIND.post[1]);this.cell=new THREE.InstancedBufferAttribute(new Float32Array(KIND.post[1]),1);g.board.setAttribute('cell',this.cell);this.mesh.post.push(b);
     const lg=new THREE.BufferGeometry();this.lamp=new THREE.BufferAttribute(new Float32Array(KIND.mast[1]*3),3);lg.setAttribute('position',this.lamp);lg.setDrawRange(0,0);this.glow=new THREE.Points(lg,lampMat);this.glow.frustumCulled=false;this.glow.visible=false;this.group.add(this.glow);
+    W.woodside=this
+    const cap=KIND.broad[1]
+    this.wood={count:0,matrix:new Float32Array(cap*16),color:new Float32Array(cap*3),sphere:new THREE.Sphere()}
     this.marks(R,paths)}
+  // World already computes the view planes before each render. Keep the full
+  // list independent of the compacted draw, including while turning in place.
+  clipWood(frustum,eye){
+    const w=this.wood,m=this.mesh.broad[0]
+    if(!w.count)return
+    const limit=(this.reach.broad[0].value+.1)**2
+    const a=w.matrix,b=m.instanceMatrix.array,c=m.instanceColor.array,s=w.sphere
+    let n=0
+    for(let i=0;i<w.count;i++){
+      const j=i*16,scale=a[j+5]
+      // Same 3D root distance as growing(), with a little rounding slack.
+      if((a[j+12]-eye.x)**2+(a[j+13]-eye.y)**2+(a[j+14]-eye.z)**2>limit)continue
+      s.center.set(a[j+12],a[j+13]+3.6*scale,a[j+14])
+      s.radius=5.5*scale
+      if(!frustum.intersectsSphere(s))continue
+      for(let k=0;k<16;k++)b[16*n+k]=a[j+k]
+      for(let k=0;k<3;k++)c[3*n+k]=w.color[3*i+k]
+      n++
+    }
+    m.count=n
+    if(n){m.instanceMatrix.needsUpdate=true;m.instanceColor.needsUpdate=true}
+  }
   /** places that come from the route: signal and switch huts, mileposts counted from Union (the subdivisions' mile 0) */
+  setPower(data){receivePower(this,data)}
   marks(R,paths){this.gear=[];this.miles=[];const v=new THREE.Vector3(),d=new THREE.Vector3(),at=(P,s,o)=>{P.at(s,v);P.dir(s,d);return{x:v.x,y:v.y,z:v.z,tx:d.x,tz:d.z,...o}};
     R.routes.forEach((r,i)=>{for(const[s]of r.signals)this.gear.push(at(paths[i],s+5,{sig:true}));for(const s of r.points)this.gear.push(at(paths[i],s,{sig:false}))});
     const u=R.routes[0].stops[0][1];for(let m=1;m<63&&u+m*MILE<paths[0].len;m++)this.miles.push(at(paths[0],u+m*MILE,{n:m}));
@@ -99,6 +149,10 @@ export class Corridor{
   /** Build one nearby tile once its neighbours are in, drop what is far. */
   update(cam){const c=cam.position,W=this.W;let best=null,bd=REACH;
     if(this.lots!==W.lots){this.lots=W.lots;this.done.clear();this.dirty=true}   // the car parks come late: nothing may grow on them
+    if(this.pilotQ!==U.rich.value){
+      this.pilotQ=U.rich.value
+      for(const k of this.done.keys())if(this.data.get(k)?.lp){this.done.delete(k);this.dirty=true}
+    }
     for(const k of this.data.keys())if(!W.tiles.has(k))this.data.delete(k);
     for(const[k,e]of this.done)if(Math.hypot(e.i*TS+250-c.x,-e.j*TS-250-c.z)>1700||!W.tiles.has(k)){this.done.delete(k);this.dirty=true}
     for(const[k,t]of W.tiles){if(t.state!==2||this.done.has(k))continue;const d=Math.hypot(t.i*TS+250-c.x,-t.j*TS-250-c.z);if(d<bd&&this.ready(t)){bd=d;best=t}}
@@ -142,7 +196,7 @@ export class Corridor{
     }
   }
   fill(c,only){const M=this.M??=new THREE.Matrix4(),Q=this.Q??=new THREE.Quaternion(),Y=this.Y??=new THREE.Vector3(0,1,0),p=this.p??=new THREE.Vector3(),s=this.s??=new THREE.Vector3();
-    for(const k in KIND){if(only&&k!==only)continue;let[r,cap]=KIND[k];const ms=this.mesh[k];let n=0;const wild=k==='scrub'||k==='sapling';if(wild&&U.rich.value>1.5)r*=1.3;if(k==='grass'||k==='stalk'||wild){if(this.lite){r*=.65;cap*=.4}
+    for(const k in KIND){if(only&&k!==only)continue;let[r,cap]=KIND[k];const ms=this.mesh[k];let n=0;const wild=k==='broad'||k==='scrub'||k==='sapling';if(wild&&U.rich.value>1.5)r*=1.3;if(k==='grass'||k==='stalk'||wild){if(this.lite){r*=.65;cap*=.4}
         const b=this.pools[k]??={points:[]};
         b.r=r;b.cap=cap;b.x=b.lastX=c.x;b.z=b.lastZ=c.z;b.points.length=0;
         for(const e of this.done.values()){
@@ -152,8 +206,18 @@ export class Corridor{
         b.cover=r=this.rank(b,c);
       }
       for(const u of this.reach[k])u.value=this.reachAt(r);
-      for(const e of this.done.values()){const a=e[k];for(let i=0;i<a.length&&n<cap;i+=6){const dx=a[i]-c.x,dz=a[i+2]-c.z;if(dx*dx+dz*dz>=r*r)continue;M.compose(p.set(a[i],a[i+1],a[i+2]),Q.setFromAxisAngle(Y,a[i+3]),s.setScalar(a[i+4]));if(k==='fence')M.elements[1]=a[i+5];/* a shear: posts stay upright */for(const m of ms)m.setMatrixAt(n,M);if(wild){const u=a[i+5];ms[0].setColorAt(n,tint.setRGB(.5+u*.3,.6+u*7%1*.2,.55+u*3%1*.4))}
+      for(const e of this.done.values()){const a=e[k];for(let i=0;i<a.length&&n<cap;i+=6){const dx=a[i]-c.x,dz=a[i+2]-c.z;if(dx*dx+dz*dz>=r*r)continue;M.compose(p.set(a[i],a[i+1],a[i+2]),Q.setFromAxisAngle(Y,a[i+3]),s.setScalar(a[i+4]));if(k==='fence')M.elements[1]=a[i+5];/* a shear: posts stay upright */for(const m of ms)m.setMatrixAt(n,M);if(wild){
+          const u=a[i+5],h=-1-u
+          if(k==='broad')tint.setRGB(.75+h*.41,.79+(h*7%1)*.29,.66+(h*3%1)*.43)
+          else if(u<0)tint.setRGB(.23+h*.14,.36+(h*7%1)*.18,.28+(h*3%1)*.26)
+          else tint.setRGB(.5+u*.3,.6+u*7%1*.2,.55+u*3%1*.4)
+          ms[0].setColorAt(n,tint)
+        }
           if(k==='post')this.cell.array[n]=a[i+5];if(k==='mast')this.lamp.array.set([a[i],a[i+1]+17,a[i+2]],n*3);n++}}
+      if(k==='broad'){
+        this.wood.count=n
+        if(n){this.wood.matrix.set(ms[0].instanceMatrix.array);this.wood.color.set(ms[0].instanceColor.array)}
+      }
       for(const m of ms){m.count=n;m.instanceMatrix.needsUpdate=true}if(wild&&ms[0].instanceColor)ms[0].instanceColor.needsUpdate=true;if(k==='post')this.cell.needsUpdate=true;if(k==='mast'){this.lamp.needsUpdate=true;this.glow.geometry.setDrawRange(0,n)}}}
   /** everything that belongs to one tile, as [x,y,z,yaw,scale,extra] in world coordinates */
   place(t){const W=this.W,near=this.near,{ox,oz}=t.ctx,out={i:t.i,j:t.j};for(const k in KIND)out[k]=[];
@@ -175,7 +239,15 @@ export class Corridor{
       for(const b of blds.at(x,z))if(x>b.x0-m&&x<b.x1+m&&z>b.z0-m&&z<b.z1+m&&(inPoly(b.q,x,z)||inPoly(b.q,x+m,z)||inPoly(b.q,x-m,z)||inPoly(b.q,x,z+m)||inPoly(b.q,x,z-m)))return false;return!byPlat(x,z,m+4)};
     const byPlat=(x,z,m,cov)=>{const X=x+ox,Z=z+oz;for(const p of plats){if(cov&&!p.cov||X<p.a-m||X>p.c+m||Z<p.b-m||Z>p.e+m)continue;if(inPoly(p.q,X,Z))return true;for(let i=0;i<p.q.length;i+=2){const j=(i+2)%p.q.length;if(segDist(X,Z,p.q[i],p.q[i+1],p.q[j],p.q[j+1])<m)return true}}return false};
     const td=this.data.get(t.i+','+t.j);
-    const put=(k,x,y,z,yaw,s=1,e=0)=>out[k].push(ox+x,y,oz+z,yaw,s,e);
+    // Land polygons are painted after inferred paving. Keep vegetation
+    // inside designated parks and forest even near the surrounding buildings.
+    const green=t.city?td.a.filter(([kind])=>kind==='p'||kind==='f').map(([,q])=>q):[]
+    const station=W.route?.line?.map==='toronto'&&unionTile(t.i,t.j)
+    const put=(k,x,y,z,yaw,s=1,e=0)=>{
+      if((k==='grass'||k==='stalk'||k==='scrub'||k==='sapling'||k==='broad')&&(
+        station&&onUnionFloor(ox+x,-oz-z)||paved(t.city,x,-z)&&!green.some(q=>inPoly(q,x*10,-z*10))))return
+      return out[k].push(ox+x,y,oz+z,yaw,s,e)
+    };
     /** at most one thing per g-metre square */
     const sown=new Set(),seen=new Set(),once=(k,x,z,g)=>{const id=k+Math.floor((x+ox)/g)+','+Math.floor((z+oz)/g);if(seen.has(id))return false;seen.add(id);return true};
     t.runs.forEach((r,ri)=>{const route=td.k[ri][0],q=r.q;let next=1.5,nt=1.5;
@@ -207,6 +279,21 @@ export class Corridor{
           if((a.f&4)&&h>.975&&once('s',x,z,90))for(const s of[5.5,-5.5]){const X=x-tz*s,Z=z+tx*s,k=h>.988?'rails':'ties',e=k==='rails'?5.5:1.2,Gy=gy(X,Z);
             if(Math.abs(Gy-y+.9)<1&&[-e,0,e].every(v=>!near.has(X+tx*v,Z+tz*v,3.6))&&free(X,Z,2)){put(k,X,Gy,Z,yaw);break}}
           if((a.f&4)&&once('y',x,z,110))for(const s of[7,-7]){const X=x-tz*s,Z=z+tx*s;if(!near.has(X,Z,4.5)&&free(X,Z,1.5)&&!byPlat(X,Z,25,true)&&once('m',X,Z,75)){put('mast',X,gy(X,Z),Z,yaw);break}}}}});
+    if(W.route?.line?.map==='toronto')seedWoods(td,t.ctx,this.woodPower,this.gear,this.lite,near,
+      (x,z)=>free(x,z,3)&&!bare.at(x,z).some(p=>inPoly(p,x,z)),inPoly,segDist,hash,
+      (kind,x,z,h,size)=>put(kind,x,drawn(x,z)-.13,z,h*6.283,size,-1-h))
+    if(td.lp)seedMargins(td,U.rich.value,(x,z,h,wood)=>{
+      if(near.has(x,z,6)||!free(x,z,1.6)||bare.at(x,z).some(p=>inPoly(p,x,z))||!once('margin',x,z,3))return
+      const y=drawn(x,z)
+      if(Math.abs(drawn(x+.5,z)-y)>.38||Math.abs(drawn(x,z+.5)-y)>.38)return
+      put('scrub',x,y-.09,z,h*43,(wood?.45:.4)+h*.48)
+    })
+    if(td.lp)seedReeds(surfaceWater(td,t.i,t.j,W.route?.line?.map),U.rich.value,(x,z,h,lift)=>{
+      if(near.has(x,z,5.5)||!free(x,z,1)||bare.at(x,z).some(p=>inPoly(p,x,z))||!once('reed',x,z,2))return
+      const y=drawn(x,z)
+      if(Math.abs(drawn(x+.5,z)-y)>.28||Math.abs(drawn(x,z+.5)-y)>.28)return
+      put('stalk',x,y+lift-.045,z,h*37,.75+(h*11%1)*.75)
+    })
     // signal bungalows and relay cabinets: the nearest clear ground to each signal and switch
     const huts=[];
     for(const g of this.gear){const x=g.x-ox,z=g.z-oz;if(x<0||x>=TS||z>0||z<=-TS||huts.some(h=>Math.hypot(h[0]-x,h[1]-z)<28))continue;

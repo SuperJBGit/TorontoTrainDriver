@@ -1,9 +1,11 @@
+import {track12,stoneApron} from './track12.js'
 // The 1929-30 Bush train shed (low deck, a smoke slot over every track, columns on the platforms) and the raised glass atrium
 import * as THREE from 'three';import{MB,canvasTex,clamp}from'./util.js';import{mat,strut,block,mesh,P,toUV,toWorld}from'./union_common.js';
 export const SHED={u0:-124,u1:232,v0:-56.5,vW:40,vE:34};export const ATR={u0:14,u1:87,v0:-56.5,v1:35};
 const BAY=14;
 const DECK=[.20,.21,.21],TOP=[.46,.47,.46],STEEL=[.055,.066,.068],FL=[.10,.11,.11],CURB=[.13,.12,.11],WH=[.50,.50,.47],MAST=[.075,.085,.095];
 const steelMat=mat('steel',.55),colMat=mat('shcol',.5);
+stoneApron(steelMat);
 const lampMat=new THREE.MeshBasicMaterial({color:0xfff2d2});
 const glassMat=new THREE.MeshLambertMaterial({color:0xbcd6dc,emissive:0x1a2226,transparent:true,opacity:.22,side:THREE.DoubleSide,depthWrite:false});
 let panelMat=null;
@@ -13,6 +15,26 @@ function panels(){if(panelMat)return panelMat;const t=canvasTex(256,256,(g,w,h)=
 /** stand-ins with the shed's real materials for the hidden warm-up views in main.js: an inbound train meets the shed only at the end of its trip */
 export function warmShed(add){const p=new THREE.PlaneGeometry(1,1);p.setAttribute('color',new THREE.Float32BufferAttribute(new Float32Array(12).fill(1),3));
   const c=add(new THREE.InstancedMesh(p,colMat,1));c.castShadow=c.receiveShadow=true;add(new THREE.Mesh(p,steelMat)).castShadow=true;for(const m of[panels(),glassMat,lampMat])add(new THREE.Mesh(p,m)).receiveShadow=true}
+// The columns already run west to east. A west-facing camera can leave
+// all the rows behind it out of the draw without changing instance order,
+// uploading new data or losing off-camera casters in the shadow pass.
+function columnRange(mesh){
+  const n=mesh.count,clip=new THREE.Matrix4(),frustum=new THREE.Frustum()
+  mesh.geometry.computeBoundingBox()
+  const bounds=Array.from({length:n},(_,i)=>{
+    mesh.getMatrixAt(i,clip)
+    return mesh.geometry.boundingBox.clone().applyMatrix4(clip).expandByScalar(.035)
+  })
+  mesh.onBeforeRender=function(renderer,scene,camera){
+    if(!camera.isPerspectiveCamera||camera.isArrayCamera)return
+    clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(mesh.matrixWorld)
+    frustum.setFromProjectionMatrix(clip,camera.coordinateSystem,camera.reversedDepth)
+    let end=n
+    while(end&&!frustum.intersectsBox(bounds[end-1]))end--
+    mesh.count=end
+  }
+  mesh.onAfterRender=()=>{mesh.count=n}
+}
 /** builds the shed into g a little at a time: every yield is a place to stop until the next picture. Returns the day/night setter. */
 export function*trainShed(g,R,W){
   // ---------- what is under us: track centre lines and platforms, in shed coordinates
@@ -63,9 +85,15 @@ export function*trainShed(g,R,W){
     const a=us[i],b=us[i+1];strut(m,[a,YD-.2,v],[b,YD-.2,w],.3,STEEL);strut(m,[a,Y0-.3,v],[a+2,YD-.25,v+(w-v)*2/(b-a)],.14,STEEL);strut(m,[b,Y0-.3,w],[b-2,YD-.25,w-(w-v)*2/(b-a)],.14,STEEL);
     // pendant lamp half way along the bay
     const lu=(a+b)/2,lv=(v+w)/2;if(clear(lu,lv)>2.2){strut(m,[lu,YD-.3,lv],[lu,Y0-.45,lv],.06,STEEL);strut(m,[lu,Y0-.45,lv],[lu,Y0-.62,lv],.5,STEEL,true);lamps.box(lu,Y0-.72,-lv,.36,.2,.36,[1,1,1])}}
-  {const c=new MB(),lo=2.6,h=Y0-lo;c.box(0,lo+h/2,0,.22,h,.3,STEEL,0,true);for(const z of[-.19,.19])c.box(0,lo+h/2,z,.34,h,.07,STEEL,0,true);c.box(0,5.1,0,.46,1.6,.56,WH,0,false);c.box(0,4.6,0,.6,.5,.7,FL,0,true);c.box(0,Y0+.15,0,.55,.5,.62,STEEL,0,false);
+  // South perimeter beyond the low platform. The first free-standing
+  // column's 2.60 m base ends above a local ground dip at 2.44 m.
+  for(const [u,v] of cols)if(u===185&&v===SHED.v0+1)
+    block(m,u-.33,u+.33,2.30,2.69,v-.36,v+.36,CURB,false);
+  // Carry the full-width dark shoe down to the same footing as the steel.
+  // Keep the shoulder at 4.85 m on both sides of the atrium.
+  {const c=new MB(),lo=2.6,h=Y0-lo,shoulder=4.85;c.box(0,lo+h/2,0,.22,h,.3,STEEL,0,true);for(const z of[-.19,.19])c.box(0,lo+h/2,z,.34,h,.07,STEEL,0,true);c.box(0,5.1,0,.46,1.6,.56,WH,0,false);c.box(0,(lo+shoulder)/2,0,.6,shoulder-lo,.7,FL,0,true);c.box(0,Y0+.15,0,.55,.5,.62,STEEL,0,false);
     for(const s of[-1,1]){strut(c,[0,Y0-.1,s*.2],[0,Y0+.4,s*.85],.14,STEEL);strut(c,[s*.15,Y0-1.2,0],[s*1.1,Y0+.1,0],.13,STEEL)}
-    const im=new THREE.InstancedMesh(c.geo(),colMat,cols.length),M=new THREE.Matrix4();cols.forEach(([u,v],i)=>im.setMatrixAt(i,M.makeTranslation(u,0,-v)));im.castShadow=im.receiveShadow=true;im.computeBoundingSphere();g.add(im)}yield;
+    const im=new THREE.InstancedMesh(c.geo(),colMat,cols.length),M=new THREE.Matrix4();cols.forEach(([u,v],i)=>im.setMatrixAt(i,M.makeTranslation(u,0,-v)));im.castShadow=im.receiveShadow=true;im.computeBoundingSphere();columnRange(im);g.add(im)}yield;
   // ---------- end portals and the long side edges
   for(const[u,out]of[[SHED.u0,-1],[SHED.u1,1]]){const v1=north(u),n=colsAt(u-out);girder(u,SHED.v0,v1,n,.22,YD+.05,.9);block(m,u-.25,u+.25,YD,YT+1.1,SHED.v0,v1,STEEL,false);block(m,u-.4,u+.4,YT+1.1,YT+1.35,SHED.v0-.2,v1+.2,TOP,false);
     for(let v=SHED.v0+2;v<v1-1;v+=4)block(m,u+out*.25-.06,u+out*.25+.06,YD+.15,YT+.95,v,v+2.6,FL,false);
@@ -95,5 +123,6 @@ export function*trainShed(g,R,W){
     for(const y of[YT+.1,YT+2.2,YT+4])strut(m,[a[0],y,a[1]],[b[0],y,b[1]],.14,MAST)};
   wall([u0,v0],[u1,v0]);wall([u1,v0],[u1,v1]);wall([u1,v1],[u0,v1]);wall([u0,v1],[u0,v0]);
   // where the south edge has no platform for a mast, legs from the girders carry it
+  yield;track12(m)
   yield;mesh(m,steelMat,g).receiveShadow=false;yield;mesh(gl,glassMat,g,false).renderOrder=3;mesh(lamps,lampMat,g,false);
   return v=>{lampMat.color.setRGB(.8+v*1.2,.76+v*1.0,.62+v*.55);pm.emissive.setRGB(.33+v*.36,.33+v*.24,.33+v*.04);glassMat.emissive.setRGB(.01+v*.14,.015+v*.11,.02+v*.06)}}

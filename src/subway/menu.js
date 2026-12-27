@@ -7,59 +7,60 @@ import p6 from './pictures/6.jpg'
 import {read} from './save.js'
 import {recall,remember} from './sky.js'
 import {level,keepLevel} from '../level.js'
-// each line's own view behind the menu, from tools/menu-pics.mjs; only the chosen one is loaded
+import {stationPicker} from '../startPick.js'
 const PICTURES={1:p1,2:p2,4:p4,5:p5,6:p6}
-let west=new URLSearchParams(location.search).get('dir')==='1',automatic=false
-let quality=level()
+let automatic=false,quality=level()
 
 export function menu(panel,launch,data=null,styles={}){
- document.getElementById('menu').style.setProperty('--station-image','url("'+(PICTURES[data?.id]??p4)+'")')
- panel.innerHTML=`<h1><b>4</b> Sheppard</h1>
- <details><summary></summary><ol></ol></details>
- <p>Four-car Toronto Rocket · Underground<br><span id="metroHint" aria-live="polite"></span></p>
- <div class="lab">Destination</div>
- <div class="seg"><button>Don Mills</button><button>Sheppard–Yonge</button></div>
- <div class="lab">Driving</div><div class="seg"><button>Manual</button><button>Automatic</button></div>
- <div class="lab">Graphics</div><div class="seg"><button>Light</button><button>Balanced</button><button>High</button></div>
- ${data?.out?`<div class="lab">Time of day</div><div class="seg"><button>Midday</button><button>Evening</button><button>Night</button></div>
- <div class="lab">Weather</div><div class="seg"><button>Clear</button><button>Rain</button><button>Snow</button></div>`:''}
- <button id="metroStart">Start driving →</button>
- <button id="metroResume" hidden></button>
- <p><button id="metroExplore">Explore stations and tunnels ↗</button></p>`
+ const id=data?.id??'4'
+ document.getElementById('menu').style.setProperty('--station-image','url("'+PICTURES[id]+'")')
+ panel.innerHTML=`<select id="metroSelect" aria-label="Subway line"></select><section class="ride">
+ <h1><b>4</b> Sheppard</h1>
+ <div class="stationLabel"><label class="lab">Starting station</label><summary aria-live="polite"></summary></div>
+ <ol class="strip" aria-label="Starting station"></ol>
+ <label class="lab">Direction</label>
+ <div class="seg direction"><button></button><button></button></div>
+ <div class="conditions">
+ <div class="opt"><span class="lab">Driving</span><div class="seg"><button>Manual</button><button>Automatic</button></div></div>
+ ${data?.out?`<div class="opt"><span class="lab">Time of day</span><div class="seg"><button>Midday</button><button>Evening</button><button>Night</button></div></div>
+ <div class="opt"><span class="lab">Weather</span><div class="seg"><button>Clear</button><button>Rain</button><button>Snow</button></div></div>`:''}
+ <div class="opt"><span class="lab">Graphics</span><div class="seg"><button>Light</button><button>Balanced</button><button>High</button></div></div>
+ </div>
+ <div class="rideButtons"><button id="metroStart"></button><button id="metroResume" hidden></button></div>
+ <button id="metroExplore">Explore stations and tunnels ↗</button>
+ </section>
+ <aside class="trainNote"><strong></strong><p id="metroHint" aria-live="polite"></p></aside>`
  const el=s=>panel.querySelector(s),start=el('#metroStart'),resume=el('#metroResume'),tour=el('#metroExplore')
- // always in reach, however short the window
- start.style.cssText='position:sticky;bottom:0;z-index:1'
  const saved=read(data),sky=data?.out?recall(data.id):null
- if(data){
-  const heading=el('h1'),badge=el('h1 b')
-  badge.textContent=data.id;badge.style.background=data.colour;badge.style.color=['2','6'].includes(data.id)?'white':'#121212'
-  heading.replaceChildren(badge,' '+data.name)
-  el('p').firstChild.textContent=data.train==='CITADIS'?'Citadis Spirit tram':data.train==='FLEXITY'?'Two Flexity Freedom trams, coupled':data.cars+(data.train==='T1'?'-car T1':'-car Toronto Rocket')
-  el('.seg').children[0].textContent=data.stops.at(-1).name
-  el('.seg').children[1].textContent=data.stops[0].name
-  tour.hidden=true
- }
+ const lines=el('#metroSelect')
+ for(const [n,name] of [['1','Yonge–University'],['2','Bloor–Danforth'],['4','Sheppard'],['5','Eglinton'],['6','Finch West']])lines.add(new Option(n+'  '+name,n,false,n===id))
+ lines.onchange=()=>el('nav').children[lines.selectedIndex].click()
+ const heading=el('h1'),badge=el('h1 b'),colour=data?.colour??'#da55be'
+ el('.ride').style.setProperty('--route',colour)
+ badge.textContent=id;badge.style.background=colour;badge.style.color=['2','6'].includes(id)?'white':'#121212'
+ heading.replaceChildren(badge,' '+(data?.name??'Sheppard'))
+ el('aside strong').textContent=!data?'Four-car Toronto Rocket':data.train==='CITADIS'?'Citadis Spirit tram':data.train==='FLEXITY'?'Two Flexity Freedom trams':data.cars+(data.train==='T1'?'-car T1':'-car Toronto Rocket')
+ tour.hidden=!!data
+ const routes=data?[0,1].map(d=>{
+  const r=data.stops.map(st=>({name:st.name,s:st.s[d]}))
+  return d?r.reverse():r
+ }):[stops,westStops]
+ const choice=stationPicker({code:'ttc'+id,routes,list:el('ol'),directions:el('.direction'),stats:el('summary'),action:start,change:update})
  function update(){
-  const route=data?data.stops.map(st=>({...st,s:st.s[Number(west)]})):west?westStops:stops
-  if(data&&west)route.reverse()
-  el('summary').textContent=data?((route.at(-1).s-route[0].s)/1000).toFixed(2)+' km · '+route.length+' stops':'5.35 km · 5 stops'
-  el('ol').replaceChildren(...route.map(st=>{
-   const li=document.createElement('li'),t=document.createElement('span')
-   t.textContent=((st.s-(data?route[0].s:0))/1000).toFixed(2)+' km';li.append(st.name,t);return li
-  }))
-  el('#metroHint').textContent=automatic?'Autopilot closes the doors after 8 seconds. Take control before the final 600 m to score.':'Board for at least 3 seconds. Earn up to 90 points for stopping accuracy and 10 for pace.'
-  start.textContent=automatic?'Ride along →':'Start driving →'
-  panel.querySelectorAll('.seg').forEach((row,i)=>[...row.children].forEach((b,j)=>{
-   b.setAttribute('aria-pressed',j===[+west,+automatic,quality,sky?.tod,sky?.wx][i])
-   b.onclick=()=>{if(i===0)west=!!j;else if(i===1)automatic=!!j;else if(i===2){quality=j;keepLevel(j)}else{sky[i===3?'tod':'wx']=j;remember(data.id,sky)}update()}
+  el('#metroHint').textContent=automatic?'Autopilot closes doors after 8 seconds. Take control before the last 600 m to score.':'Board for at least 3 seconds. Earn up to 90 points for accuracy and 10 for pace.'
+  start.textContent=(automatic?'Ride':'Drive')+' from '+routes[choice.dir][choice.from].name+' toward '+routes[choice.dir].at(-1).name
+  panel.querySelectorAll('.conditions .seg').forEach((row,i)=>[...row.children].forEach((b,j)=>{
+   const k=sky?i:i===1?3:i
+   b.setAttribute('aria-pressed',j===[+automatic,sky?.tod,sky?.wx,quality][k])
+   b.onclick=()=>{if(k===0)automatic=!!j;else if(k===3){quality=j;keepLevel(j)}else{sky[k===1?'tod':'wx']=j;remember(data.id,sky)}update()}
   }))
  }
  update()
- const run=(b,extras)=>{if(sky)data.sky=extras?.saved?.sky??{...sky};launch({west,automatic,quality,line:data,styles,...extras},b)}
+ const run=(b,extras)=>{if(sky)data.sky=extras?.saved?.sky??{...sky};launch({west:!!choice.dir,from:choice.from,automatic,quality,line:data,styles,...extras},b)}
  start.onclick=()=>run(start)
  tour.onclick=()=>run(tour,{explore:true})
  if(saved){
-  resume.hidden=false;resume.textContent='Continue to '+saved.stops.at(-1).name+' · '+Math.floor(saved.time/60)+'m '+Math.floor(saved.time%60)+'s'
+  resume.hidden=false;resume.textContent='Continue your run to '+saved.stops.at(-1).name+' · '+Math.floor(saved.time/60)+'m '+Math.floor(saved.time%60)+'s'
   resume.onclick=()=>run(resume,{saved})
  }
 }

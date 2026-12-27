@@ -152,9 +152,30 @@ export function roof(i,s,side,box,quad,sign,materials,labels,quality=1){
      box(side*(x+dx),h+.173,s,.049,.05,4,0xb2afa8)
    }
   }
+  // Bayview, April 2026. Continuous recessed services beside the lights.
+  // Estimate five slat widths per side. Leave two slats at each edge
+  // so the waiting-area hanger still meets the ceiling.
+  if(i===1)for(const j of [2,40]){
+   const a=side*(2.58+j*.11-.043),b=a+side*.55
+   const strip=(x,y,u,v,c)=>quad([x,y,s-2],[x,y,s+2],[u,v,s+2],[u,v,s-2],c)
+   strip(a,h+.21,b,h+.21,0x282623)
+   for(const x of [a,b])strip(x,h,x,h+.21,0x554e48)
+   for(const [offset,w,c] of [[.06,.066,0x706860],[.16,.12,0x46413f],[.36,.085,0x8d8274]]){
+    const x=a+side*offset,u=x+side*w
+    strip(x,h+.10,u,h+.10,c)
+    if(quality===2)for(const e of [x,u])strip(e,h+.10,e,h+.10+w*.6,0x383532)
+   }
+   for(const z of [s-1.5,s-.5,s+.5,s+1.5]){
+    const front=z-.023,back=z+.023,y=h+.055
+    quad([a,y,front],[b,y,front],[b,y,back],[a,y,back],0x91887c)
+    if(quality)for(const p of [front,back])
+     quad([a,y,p],[b,y,p],[b,h+.10,p],[a,h+.10,p],0x655e56)
+   }
+  }
   for(let j=0;j<47;j++){
    const x=2.58+j*.11
-   const vent=i!==0&&i!==2&&(j===2||j===3||j===43||j===44||(s%16===0&&j>10&&j<14))
+   if(i===1&&((j>=2&&j<7)||(j>=40&&j<45)))continue
+   const vent=i===1&&s%16===0&&j>10&&j<14
    const y=h
    const slat=(z,l)=>{
     const a=z-l/2,b=z+l/2,edge=side*(x+.043),next=side*(x+.067),yn=h
@@ -219,12 +240,11 @@ export function roof(i,s,side,box,quad,sign,materials,labels,quality=1){
   box(-1.84,4.09,s,.092,.49,4,0x201f20)
   box(-1.84,4.367,s,.092,.064,4,0xd82580)
   if(s%12===0)sign(labels[i],-1.79,4.09,s,3.89,Math.PI/2,.477)
-  // West of the station only the driven bore is modelled. At the east
-  // end close the platform and lintel but leave the second way clear.
-  if(s-4<=-76)box(-11.9,2.46,s-1.94,7.4,5.7,.12,0x4a4640)
-  if(s+4>=76){
-   box(-14.24,2.46,s+1.94,2.72,5.7,.12,0x5b554c)
-   box(-10.54,5.11,s+1.94,4.68,.4,.12,0x615d56)
+  // Close each platform end around the two running tracks.
+  if(s-4<=-76||s+4>=76){
+   const z=s+Math.sign(s)*1.94
+   box(-14.24,2.46,z,2.72,5.7,.12,0x5b554c)
+   box(-10.54,5.11,z,4.68,.4,.12,0x615d56)
   }
   if(!(s%8)){
    box(-4.14,2.71,s,.71,3.35,.73,0x8d847b,0x726f6c)
@@ -236,7 +256,9 @@ export function roof(i,s,side,box,quad,sign,materials,labels,quality=1){
   const f=x<0?1:-1
   const turn=side*f*Math.PI/2
   box(side*x,2.49,s,.2,5.6,4,0x706a63,0x736b61)
-  sign(materials.walls[i],side*(x+f*.115),2.63,s,4.01,turn,5.25)
+  // Vary the panels without changing the wall mesh or sign locations.
+  const cell=(Math.imul(Math.round(s/4),0x9e3779b1)>>>30)/4
+  sign(materials.walls[i],side*(x+f*.115),2.63,s,4.01,turn,5.25,false,i?[cell,cell+.25]:undefined)
   if(i===1||i===2){
    // The Bayview and Bessarion platform photographs show a concrete
    // haunch over the track wall. Its depth and shuttering pitch are

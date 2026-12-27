@@ -7,12 +7,14 @@ export function read(data=null){
  try{
   const d=JSON.parse(localStorage.getItem(key))
   if(!d||d.version!==1||Date.now()-d.at>43200000||!Number.isFinite(d.at)||typeof d.west!=='boolean'||typeof d.auto!=='boolean')return
-  if(!['closing','boarding','run'].includes(d.phase)||!Number.isInteger(d.i)||d.i<0||d.i>last||(!d.i&&d.phase==='run')||(d.i===last&&d.phase!=='run'))return
+  const from=d.from??0
+  if(!Number.isInteger(from)||from<0||from>=last)return
+  if(!['closing','boarding','run'].includes(d.phase)||!Number.isInteger(d.i)||d.i<from||d.i>last||(d.i===from&&d.phase==='run')||(d.i===last&&d.phase!=='run'))return
   if(!train.every(k=>Number.isFinite(d.t[k]))||d.t.s<0||d.t.s>(data?data.stops[d.west?0:last].s[Number(d.west)]:length)+400||d.t.v<0||d.t.v>40||Math.abs(d.t.notch)>8)return
   if(!Number.isFinite(d.wait)||!Number.isFinite(d.time)||!Array.isArray(d.errors)||!d.errors.every(e=>e===null||Number.isFinite(e)))return
-  const s=new Service(d.west,data);s.emergency=!!d.emergency
+  const s=new Service(d.west,data,true,from);s.emergency=!!d.emergency
   for(const k of ['auto','phase','i','time','errors'])s[k]=d[k]
-  if(d.errors.length>last||d.errors.length!==(d.phase==='run'?d.i-1:d.i))return
+  if(d.errors.length+from!==(d.phase==='run'?d.i-1:d.i))return
   s.assisted=d.assisted??d.errors.map(()=>false)
   if(!Array.isArray(s.assisted)||s.assisted.length!==d.errors.length||!s.assisted.every(a=>typeof a==='boolean'))return
   s.byAuto=!!d.byAuto;s.fine=d.fine??0
@@ -27,6 +29,8 @@ export function read(data=null){
   // Older saves didn't track running time. Preserve their full pace credit.
   s.running=d.running??0;s.runs=d.runs??d.errors.map(()=>0)
   if(!Array.isArray(s.runs)||s.runs.length!==s.errors.length||![...s.runs,s.running].every(n=>Number.isFinite(n)&&n>=0))return
+  // Only completed legs are stored. JSON turns empty slots into missed stops.
+  if(from)for(const k of ['errors','runs','assisted'])s[k]=new Array(from).concat(s[k])
   s.dwell=Number.isFinite(d.dwell)?Math.max(0,d.dwell):0
   s.closing=d.phase==='closing'?Math.min(1.7,Math.max(0,d.wait)):0
   if(valid(d.sky))s.sky=d.sky
@@ -42,8 +46,8 @@ export function save(s,data=s?.line){
  const key=storageKey(data)
  try{
   if(!s||s.phase==='done'||s.phase==='missed'){localStorage.removeItem(key);return}
-  const {west,auto,phase,i,wait,time,errors}=s
-  localStorage.setItem(key,JSON.stringify({version:1,at:Date.now(),sky:data?.sky,lights:s.lights?.snapshot(),meet:s.meet?.snapshot(),emergency:s.emergency,assisted:s.assisted,byAuto:s.byAuto,fine:s.fine,redCount:s.redCount,earlierFine:s.earlierFine,noticeUntil:s.noticeUntil,runs:s.runs,running:s.running,dwell:s.dwell,west,auto,phase,i,wait,time,errors,
+  const {west,auto,phase,i,wait,time,errors,from}=s
+  localStorage.setItem(key,JSON.stringify({version:1,at:Date.now(),sky:data?.sky,lights:s.lights?.snapshot(),meet:s.meet?.snapshot(),emergency:s.emergency,assisted:s.assisted.slice(from),byAuto:s.byAuto,fine:s.fine,redCount:s.redCount,earlierFine:s.earlierFine,noticeUntil:s.noticeUntil,runs:s.runs.slice(from),running:s.running,dwell:s.dwell,west,auto,phase,i,wait,time,from,errors:errors.slice(from),
    t:Object.fromEntries(train.map(k=>[k,s.t[k]]))}))
  }catch{}
 }

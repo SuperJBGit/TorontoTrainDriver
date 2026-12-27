@@ -56,6 +56,12 @@ export function milFront(B,h,ox,oz,Frame){
   box(0,0,6.89,2.32,2.28,.39,glass)
   hip(0,0,1.51,1.48,7.08,.33,slate,.095)
  }else if(h.look==='sheet'){
+  // Mark only the dark recessed panels, behind the silver deck bands.
+  const opening=draw=>{
+   const first=B.m.p.length/3
+   draw()
+   if(cook)(B.m.parking??=[]).push([first,B.m.p.length/3])
+  }
   const cook=h.stop==='Cooksville'
   const w=cook?87:62,d=cook?32.4:31.85
   // Recessed stair and stall openings along the actual short and angled ends.
@@ -65,7 +71,7 @@ export function milFront(B,h,ox,oz,Frame){
    if(length<9||Math.abs((q-e)*Math.cos(a)+(t-b)*Math.sin(a))>.66*length)continue
    const G=new Frame(q-e,b-t,e-ox,-b-oz)
    for(let k=1;k<=5;k++){
-    G.box(B.m,length/2,.21,k*3.21+1.34+h.y,length-.46,2.07,.18,ink)
+    opening(()=>G.box(B.m,length/2,.21,k*3.21+1.34+h.y,length-.46,2.07,.18,ink))
     G.box(B.m,length/2,.35,k*3.21+h.y,length-.24,.49,.24,cook?silver:brick)
    }
    const count=Math.ceil(length/5.5)
@@ -74,7 +80,7 @@ export function milFront(B,h,ox,oz,Frame){
   for(const s of [-1,1]){
    const len=(!cook&&s===1)?111:w*2
    const offset=(!cook&&s===1)?-7:0
-   box(offset,s*d,11.26,len,.19,16.85,ink)
+   opening(()=>box(offset,s*d,11.26,len,.19,16.85,ink))
    for(let k=1;k<=6;k++)box(offset,s*(d+.14),3.23*k,len,.21,cook?.31:.92,cook?silver:brick)
    for(let j=-len/2+1;j<len/2;j+=6.5){
     box(j+offset,s*(d+.22),11.11,.34,.24,17.69,cook?silver:brick)

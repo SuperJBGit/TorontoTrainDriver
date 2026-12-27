@@ -1,3 +1,4 @@
+import {glass} from './rainglass.js'
 // The driver's cab: desk, instruments, windscreen frame, wipers, side windows and back wall, for the UP Express DMU, the GO cab car and the MP40.
 // Laid out around the camera of main.js, at (.9, 2.98, -10.75) in cab space. Layout and colours are estimates of North American practice, not a drawing of the real desks.
 // Which desk is shown follows the car the cab is mounted on: userData.type 'cab' or 'loco' for GO, anything else is the UP unit.
@@ -114,6 +115,15 @@ export function cabInterior(){const G=new THREE.Group(),made={};let cur=null,V=n
   // wipers: arm and blade on a pivot below the glass
   const wm=new MB(),ink=[.03,.03,.03];rod(wm,[0,0,0],[.6,0,0],.014,ink);rod(wm,[.04,.035,0],[.5,.012,0],.008,ink);rod(wm,[.24,-.018,0],[.8,-.018,0],.022,[.015,.015,.015]);const wg=wm.geo();
   const wipers=[.55,-.55].map(x=>{const w=new THREE.Mesh(wg,vcMat);w.position.set(x,2.515,Z+.035);w.rotation.z=.04;G.add(w);return w});
+  const pane=glass(G,Z+.012);
+  function precipitation(q,wx,dt,night,covered,speed){
+    // Sweep and remove beads in the same update, including slow frames.
+    if(wx)sweep=(sweep+dt*(wx===1?4.6:2.8))%(2*Math.PI);
+    else if(sweep)sweep=sweep+dt*3>2*Math.PI?0:sweep+dt*3;
+    const angle=.04+(1-Math.cos(sweep))*1.02;
+    wipers[0].rotation.z=wipers[1].rotation.z=angle;
+    pane.tick(q,wx,dt,angle,night,STYLE[cur].post-.055,covered,speed);
+  }
   // sun visor, folded half down over the driver's pane
   const visor=new THREE.Mesh(new THREE.PlaneGeometry(.36,.085),new THREE.MeshBasicMaterial({color:0x10140f,transparent:true,opacity:.72,side:THREE.DoubleSide,depthWrite:false}));visor.position.set(1.32,3.535,Z+.21);visor.rotation.x=.15;G.add(visor);
   function use(kind){if(!made[kind]){const{m,lit,A,lamps}=build(kind),g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(A.p,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(A.u,2));g.setIndex(A.i);
@@ -142,13 +152,10 @@ export function cabInterior(){const G=new THREE.Group(),made={};let cur=null,V=n
     const t=performance.now()/1000,dt=Math.min(.1,t-last);last=t;
     const k=Math.min(1,dt*2.2),b=Math.max(0,-tn);bc+=(b*9-bc)*k;bp+=(90-b*3.3-bp)*k;mr+=(135+Math.sin(t*.13)*4-bc*.12-mr)*k;
     needle(0,0,v/100);needle(1,1,mr/160);needle(2,1,bp/160);needle(3,2,bc/100);nd.instanceMatrix.needsUpdate=true;
-    // wipers sweep in rain and snow, and finish the stroke to park when it clears
-    const wet=U.wet.value,snow=U.snow.value;if(wet||snow)sweep=(sweep+dt*(wet?4.6:2.8))%6.2832;else if(sweep)sweep=sweep+dt*3>6.2832?0:sweep+dt*3;
-    wipers[0].rotation.z=wipers[1].rotation.z=.04+(1-Math.cos(sweep))*1.02;
     // instruments stay lit at night; a little warm task light on the rest
     const night=U.night.value;if(night!==dim){dim=night;const l=1-night*.28;V.children[2].material.color.setScalar(l);scr.material.color.setScalar(l);nd.material.color.setScalar(l);body.emissive.setRGB(.008*night,.006*night,.006*night);lampM.color.setScalar(1.15-night*.25)}}
   G.updateMatrixWorld=function(f){if(G.visible)tick();THREE.Group.prototype.updateMatrixWorld.call(this,f)};
-  return{G,handle,screen(mph,lim,n,doors=0,want=0,emg=false){
+  return{G,handle,precipitation,screen(mph,lim,n,doors=0,want=0,emg=false){
       door=doors===1?'OPEN':doors>0?(want?'OPENING':'CLOSING'):'';
       emergency=emg;v=mph;if(emergency)n=-8;tn=n;
       const speed=Math.round(mph),over=mph>lim+1.5;

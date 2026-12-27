@@ -93,7 +93,10 @@ export function railTile(t,runs,T,G,O,origin,roads,isSpur){
         if(top-gy<.8||T.dist(v.x,v.z,v.y-4,7)<4.5||roads(v.x,v.z))continue;const l0=-e[-1].w,l1=e[1].w,stone=[.47,.45,.41],n=Math.max(1,Math.ceil((top-base)/.9));note('abutment',v.x+origin[0],v.z+origin[1],.5,top-gy);
         for(let j=0;j<n;j++){const y0=base+(top-base)*j/n,y1=base+(top-base)*(j+1)/n;two(S,P(l0,y0),P(l1,y0),P(l1,y1-.05),P(l0,y1-.05),shade(stone,.93+.14*((j*5+i)%3)/2));two(S,P(l0,y1-.05),P(l1,y1-.05),P(l1,y1),P(l0,y1),shade(stone,.6))}
         beam(S,P(l0,top+.1),P(l1,top+.1),.9,.22,CON2,true);two(S,P(l0,top,-.45),P(l1,top,-.45),P(l1,v.y-1.27,-.45),P(l0,v.y-1.27,-.45),shade(stone,.9));
-        for(const s of[-1,1])if(e[s].out){const l=s*e[s].w,tip=P(l+s*2.6,0,4.5);if(T.dist(tip[0],tip[2],v.y+4)<3)continue;const g1=Math.min(G(tip[0],tip[2]),gy+1);
+        for(const s of[-1,1])if(e[s].out){const l=s*e[s].w,tip=P(l+s*2.6,0,-4.5);
+            // The positive tangent goes onto the span. Flare back into
+            // the approach bank instead, clear of a neighbouring road.
+            if(T.dist(tip[0],tip[2],v.y+4)<3||roads(tip[0],tip[2],.3))continue;const g1=Math.min(G(tip[0],tip[2]),gy+1);
             two(S,P(l,base),[tip[0],g1-1,tip[2]],[tip[0],g1+.7,tip[2]],P(l,v.y-1.0),shade(stone,.95));beam(S,P(l,v.y-.94),[tip[0],g1+.76,tip[2]],.6,.16,CON2,true)
             // cheek between deck and bank
             ;two(S,P(l,base,-1.4),P(l,base),P(l,v.y-1.0),P(l,v.y-1.0,-1.4),shade(stone,.9))}}}
@@ -109,7 +112,12 @@ const TW=3.3,HD=5.9,TOP=6.4,SOIL=[.27,.25,.215];
 function lip(v,o){return Math.hypot(v.x+o[0]+6528,v.z+o[1]+2758)<24}
 function covered(S,a,b,A,B,rib,origin){const P=covP;
   S.quad(P(a,-A[-1].w,HD),P(b,-B[-1].w,HD),P(b,B[1].w,HD),P(a,A[1].w,HD),shade(OLD,.62));
-  const ta=lip(a,origin)?6.1:TOP,tb=lip(b,origin)?6.1:TOP,l0=A[-1].out&&B[-1].out?9:0,l1=A[1].out&&B[1].out?9:0;S.quad(P(a,-A[-1].w-l0,ta),P(a,A[1].w+l1,ta),P(b,B[1].w+l1,tb),P(b,-B[-1].w-l0,tb),SOIL);
+  const ta=lip(a,origin)?6.1:TOP,tb=lip(b,origin)?6.1:TOP,l0=A[-1].out&&B[-1].out?9:0,l1=A[1].out&&B[1].out?9:0;
+  // At the West Toronto Diamond, the east apron runs underneath the
+  // surface track beside the cut. Slope the earth outside the wall only.
+  const bank=l0&&a.x+origin[0]>-6530&&a.x+origin[0]<-6480&&a.z+origin[1]>-2760&&a.z+origin[1]<-2690&&a.tz>.75;
+  S.quad(P(a,-A[-1].w-(bank?0:l0),ta),P(a,A[1].w+l1,ta),P(b,B[1].w+l1,tb),P(b,-B[-1].w-(bank?0:l0),tb),SOIL);
+  if(bank)S.quad(P(a,-A[-1].w-l0,ta-1.55),P(a,-A[-1].w,ta),P(b,-B[-1].w,tb),P(b,-B[-1].w-l0,tb-1.55),SOIL);
   for(const s of[-1,1])if(A[s].out&&B[s].out){two(S,P(a,s*TW,-1.4),P(b,s*TW,-1.4),P(b,s*TW,HD),P(a,s*TW,HD),shade(CON,.8));beam(S,P(a,s*(TW-.12),.35),P(b,s*(TW-.12),.35),.24,.3,shade(CON2,.8))}
   if(rib){beam(S,P(b,-B[-1].w,HD-.12),P(b,B[1].w,HD-.12),.5,.24,shade(OLD,.75));for(const s of[-1,1])if(B[s].out)beam(S,P(b,s*(TW-.1),-1),P(b,s*(TW-.1),HD),.5,.2,shade(CON,.72))}}
 /** the mouth: a headwall over the tracks and a wing beside each outer one, stopping short of any other track at that level */

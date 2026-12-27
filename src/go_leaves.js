@@ -1,6 +1,30 @@
 import * as THREE from 'three';
 import {C,DARK,STEEL,WHITE,sideUV,tab} from './train_parts.js';
 
+// A moving door gives the textured coach body four position targets.
+// Cast its depth variant in the hidden warm-up without building a whole car.
+export function warmDoors(add,skin){
+  const g=new THREE.PlaneGeometry(1,1);
+  g.morphTargetsRelative=true;
+  g.morphAttributes.position=Array.from({length:4},()=>new THREE.BufferAttribute(new Float32Array(g.attributes.position.count*3),3));
+  add(new THREE.Mesh(g,skin)).castShadow=true;
+  // The same targets also change the paint and window programs. Reuse
+  // the active train's shared materials without opening its doors.
+  // The windows use RGBA vertex colours, a separate Three program flag.
+  const sampled=new Set(),glass=g.clone();
+  glass.setAttribute('color',new THREE.Float32BufferAttribute(new Float32Array(16).fill(1),4));
+  return cars=>{
+    for(const car of cars){
+      if(!car.userData.setDoors)continue;
+      const parts=car.userData.lv[0].b.children;
+      for(const {material,geometry} of [parts[0],parts[1]])if(!sampled.has(material)){
+        sampled.add(material);
+        add(new THREE.Mesh(geometry.attributes.color?.itemSize===4?glass:g,material));
+      }
+    }
+  };
+}
+
 // Two low-floor vestibules. The ordinary saloon builder would put seats and riders across the doorway.
 export function vestibule(k,z,mid=false){
   const yellow=C('#f3c64b'),warm=C('#fff3d3'),wall=C('#cbc4ae');

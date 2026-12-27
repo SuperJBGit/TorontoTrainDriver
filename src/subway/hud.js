@@ -83,6 +83,7 @@ export function instruments(host){
   $('guide').hidden=!tour
   if(tour||menu||hide===2)followed=null
   if(tour||hide===2&&!menu)return
+  const first=sim.from??0
   if(source!==sim){
    source=sim
    const badge=$('route').querySelector('h2 b')
@@ -93,19 +94,20 @@ export function instruments(host){
     const li=document.createElement('li'),time=document.createElement('span')
     li.append(st.name,time);return li
    })
-   $('stops').replaceChildren(...rows)
+   $('stops').replaceChildren(...rows.slice(first))
   }
   rows.forEach((el,n)=>el.className=sim.errors[n-1]===null?'miss':n<i?'done':n===i?'cur':'')
   rows.forEach((el,n)=>{
+   if(n<first)return
    const d=sim.stops[n].s-next.s+sim.d
    let text=''
    if(n>i)text=(d/1000).toFixed(1)+' km'
    else if(n===i&&phase==='run')text=d>999?(d/1000).toFixed(1)+' km':Math.max(0,Math.round(d))+' m'
-   else if(n)text=sim.points(n-1)+' pts'
+   else if(n>first)text=sim.points(n-1)+' pts'
    if(el.lastChild.textContent!==text)el.lastChild.textContent=text
   })
   if(sim.line){
-   const from=Math.max(0,Math.min(i-1,rows.length-5))
+   const from=Math.max(first,Math.min(i-1,rows.length-5))
    rows.forEach((row,n)=>row.style.display=n<from||n>=from+5?'none':'')
   }
   // Follow the next stop, keeping the previous one in view when it fits.
@@ -127,14 +129,14 @@ export function instruments(host){
    if(listed===now)return
    listed=now
    $('head').textContent=finish?(phase==='done'?'Arrived at '+next.name:'Missed '+next.name):'Paused'
-   $('results').textContent=sim.errors.filter(Number.isFinite).length+' of '+(sim.stops.length-1)+' stops · '+pts+' pts · '+clock(sim.time)
+   $('results').textContent=sim.errors.filter(Number.isFinite).length+' of '+(sim.stops.length-1-first)+' stops · '+pts+' pts · '+clock(sim.time)
    const note=document.createElement('div')
    note.style.cssText='font-size:12px;line-height:1.4;margin:8px 0;color:#c3d1d6'
    note.textContent='Each stop is worth 90 points for accuracy and 10 for pace. The distance column shows points lost for missing the marker. Full pace within 20% of autopilot, excluding boarding and door closing. Drive the final 600 m yourself to score. Missed stops earn zero.'+(sim.lights?' Passing a red signal costs 25.':'')+penaltySummary(sim)
    $('results').append(note)
-   if(sim.errors.length){
+   if(sim.errors.length>first){
     const table=document.createElement('table')
-    for(const j of sim.errors.keys()){
+    for(let j=first;j<sim.errors.length;j++){
      const row=table.insertRow()
      for(const value of stopResult(sim,j))row.insertCell().textContent=value
     }

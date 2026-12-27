@@ -82,14 +82,28 @@ export const grass={value:0}
 // Grass: a corner whose green is 2 more than its colour. The same noise at three sizes: patches of metres, tufts of 20 cm, blades of 3 cm.
 const PEBBLES=`#include <color_fragment>
  if(diffuseColor.g>1.5){diffuseColor.g-=2.;
+  diffuseColor.rgb*=1.+(texture2D(uStones,vOut.xz*.000183+.41).r-.5)*vec3(.31,.22,.13);
   if(uGrass>0.){vec2 g=vOut.xz;
    float p=texture2D(uStones,g*.0031).r-.5,t=texture2D(uStones,g.yx*.021+.3).r-.5,q=texture2D(uStones,g*.0009+.6).r-.5;
    float k=1.+p*.42+t*.55;
    if(uGrass>1.){float b=texture2D(uStones,vec2(g.x*.8+g.y*.6,(g.y*.8-g.x*.6)*.6)*.12).r-.5;k+=b*.6;}
    diffuseColor.rgb*=k*mix(vec3(1.),vec3(1.32,1.08,.78),clamp(q*1.6+t*.7,0.,1.));}}
  if(diffuseColor.r>1.5){diffuseColor.r-=2.;vec2 g=vOut.xz;
+  float mineral=texture2D(uStones,g*.000183+.41).r-.5;
+  diffuseColor.rgb*=1.+mineral*vec3(.32,.23,.15);
   float a=texture2D(uStones,g*.13).r-.5,b=texture2D(uStones,g.yx*.071+.3).r-.5;
+  if(uGrass>.5)b=mix(b,texture2D(uStones,mat2(.8,.6,-.6,.8)*g*.095+.34).r,.46)-.23;
   diffuseColor.rgb*=1.+a*.75+b*.7;diffuseColor.rgb*=mix(vec3(1.),vec3(1.08,1.,.9),clamp(b*2.,-1.,1.));}`
+// Slow variation with height, narrow streaks across a vertical face.
+// World coordinates keep the marks continuous across chunk and panel edges.
+const RUNOFF=`
+ if(diffuseColor.b>1.5){
+  diffuseColor.b-=2.;
+  vec2 bank=vOut.xz*.018;
+  float streak=smoothstep(.54,.89,texture2D(uStones,bank).r);
+  float damp=texture2D(uStones,bank*.31+vOut.y*.00075).r;
+  diffuseColor.rgb*=1.-streak*(.045+.145*damp);
+ }`
 /** Gives an unlit material, on meshes left where they are built, the light outdoors, the headlight and, unless
  *  clear, the snow: 'sky' takes it from the vertices (1 in the open, below 0 where a station's own lamps light it, see lineScene.js), else it lies everywhere. */
 export function outdoors(mat,key,clear=false){
@@ -98,10 +112,11 @@ export function outdoors(mat,key,clear=false){
   before?.call(mat,shader,renderer)
   Object.assign(shader.uniforms,{uAmb:{value:amb},uSnow:clear===true?{value:0}:snow,uHeadAt:head.at,uHeadTo:head.to,uHead:head.on,uStones:{value:stones},uGrass:grass})
   const sky=clear==='sky',sunny=clear!==true
+  const surface=key==='land'||key==='gallery'?PEBBLES+RUNOFF:PEBBLES
   if(sunny)Object.assign(shader.uniforms,{uSunMap:sun.map,uSunAt:sun.place,uSunTo:sun.to,uSun:sun.on})
   shader.vertexShader='varying vec3 vOut;varying float vSky;\n'+(sky?'attribute float sky;\n':'')+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n#ifdef USE_INSTANCING\nvOut=(instanceMatrix*vec4(position,1.)).xyz;\n#else\nvOut=position;\n#endif\nvSky='+(sky?'sky':'1.')+';')
   // after everything else that colours it, right before the fog
-  shader.fragmentShader='varying vec3 vOut;varying float vSky;uniform vec3 uAmb,uHeadAt,uHeadTo;uniform float uSnow,uHead,uGrass;uniform sampler2D uStones;\n'+(sunny?SUN:'')+shader.fragmentShader.replace('#include <color_fragment>',PEBBLES).replace('#include <alphamap_fragment>',`#include <alphamap_fragment>
+  shader.fragmentShader='varying vec3 vOut;varying float vSky;uniform vec3 uAmb,uHeadAt,uHeadTo;uniform float uSnow,uHead,uGrass;uniform sampler2D uStones;\n'+(sunny?SUN:'')+shader.fragmentShader.replace('#include <color_fragment>',surface).replace('#include <alphamap_fragment>',`#include <alphamap_fragment>
    if(uSnow>0.){vec3 up=normalize(cross(dFdx(vOut),dFdy(vOut)));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.76,.79,.84),uSnow*max(vSky,0.)*.72*smoothstep(.6,.92,up.y));}
    vec3 lit=mix(uAmb,max(uAmb,vec3(.93,.92,.88)),clamp(-vSky,0.,1.));
    if(uHead>0.){vec3 h=vOut-uHeadAt;float far=length(h);lit+=vec3(1.,.93,.78)*uHead*smoothstep(.94,.995,dot(h/far,uHeadTo))*exp(-far*.009)*min(1.,far*.12);}

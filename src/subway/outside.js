@@ -1,13 +1,25 @@
+import {joinWalks,sidewalk,drawYorkdale} from './footends.js'
+import {wilsonLinks,drawWilsonLink,powerGap} from './wilsonSwitch.js'
+import {yardWalk,wilsonWidth,wilsonFrame,wilsonShop,wilsonRoad} from './wilsonShop.js'
+import {park,crossing,yardLights,drawOffice,stationFences,drawStorage,shopWidth,drawCarhouse,localMesh,shopLeads} from './subyards.js'
+import {yardApproach,drawSiding} from './yardTracks.js'
 // What a subway line passes where it is outside: the ground, the walls and slopes of its cut, the lanes beside it,
 // the streets that bridge it and the buildings round about. From lines/<id>.out.json (tools/bake_subway_out.py).
 // Plain numbers, no drawing library, so that tools/test_subway_out.mjs can measure all of it.
 import {profile} from './profile.js'
 import {mouths as gatesAt,SHARED,skylight} from './lineScene.js'
-import {PEBBLE,TIES} from './infrastructure.js'
+import {BRIDGE_FLOOR,BRIDGE_PAD,PEBBLE,TIES} from './infrastructure.js'
 
 export const CHUNK=128
+// The same three byte samples recur across thousands of faces.
+const LINEAR=Array.from({length:256},(_,i)=>Math.pow(i/255,2.2))
 const FLOOR=.75,LID=5.9,TUBE=2.78,ROOF=5.35
 const WALL=0x9b998e,SEAM=0x84837b,COPE=0xb9b7ac,IRON=0x3f4448,GRAVEL=0x6d6862,LIDS=0xaeaba0,SLAB=0x8f8c84,UNDER=0x55565a
+// Retaining walls and trackside screens use one concrete mix each.
+// North from Glencairn, 7 August 2025 (Commons, Subway Tracks along
+// Allen Road). Palette and the reach of dry summer grass are estimates.
+export const ALLEN={bed:0x826b5c,stone:0xbaafa5,path:0xd1bfaa,wall:0xa18b77,road:0x93908d,sand:0xd0c2ae}
+const CUT=0x908e85,SCREEN=0xaba99e
 const RAIL=0x9aa2a8,TIE=0x6f6a63,BALLAST=0x4f4b48
 const POWER=0xb7b5ae,STEEL=0x737d80,STONE=0xb3a78f,WATER=0x557783
 const GREENS=[0x6b7c4a,0x748253,0x68764c,0x7d8560,0x5f7345,0x838372],BANK=[0x5f7340,0x6a7c46,0x576a3b],GRASS=new Set([...GREENS,...BANK])
@@ -49,6 +61,7 @@ export function outside(data,out,own=0){
  const [O0,O1]=out.origin
  // A street ends where the land does: past it the map has no height, and the street would dive to the datum.
  const landed=p=>{const i=Math.floor(p[0]/C),j=Math.floor(-p[2]/C);return grid.has(i+','+j)||grid.has((i+1)+','+j)||grid.has(i+','+(j+1))||grid.has((i+1)+','+(j+1))}
+ const onAllen=s=>verges&&s>=verges[0]&&s<verges[1]
  const roads=out.roads_map.flatMap(([kind,w,bridge,v])=>{
   const runs=[[]]
   for(let i=0;i<v.length;i+=3){
@@ -133,7 +146,12 @@ export function outside(data,out,own=0){
   const w=Math.max(2,6-H),run=Math.min(14,(H-w)*1.4)
   return {x,q:[[x,floor],[x,floor+w],[x+sg*run,ground(r,x+sg*run)]],run,T}
  }
+ const wilson=data.id==='1'?wilsonFrame(route):null
+ const switches=wilson&&rows.some(r=>r.s>10280)?wilsonLinks(route,rows):[]
+ const davis=data.id==='1'?stopAt(['Davisville']):null
  for(const r of rows){
+  if(wilson)r.R=Math.max(r.R,wilsonWidth(r.s))
+  if(davis!=null&&Math.abs(r.s-davis)<145)r.L=Math.min(r.L,-shopWidth(r.s-davis))
   r.left=side(r,-1);r.right=side(r,1)
   // over open air: a deck instead of a cut
   r.deck=!r.cov&&r.br&&Math.max(r.left.T,r.right.T)<r.h-2.5
@@ -285,13 +303,21 @@ export function outside(data,out,own=0){
   const p=at(r,r[name].x,0)
   return roadAt.has(cell(p[0],p[2],8))
  }
+ joinWalks(data.id,roads,locate,edges)
  for(const road of roads)for(let i=1;i<road.p.length;i++){
   const a=road.p[i-1],b=road.p[i]
   home((a[0]+b[0])/2,(a[2]+b[2])/2)?.roads.push({road,a,b,n:i})
   const m=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[2]-a[2])/6))
   for(let j=0;j<=m;j++){const x=lerp(a[0],b[0],j/m),z=lerp(a[2],b[2],j/m);roadAt.set(cell(x,z,8),true)}
  }
+ const yard=davis!=null?yardApproach(route,davis,locate,mine):null
  for(const v of out.yard_map){
+  if(yard?.add(v,O0,O1,home))continue
+  if(wilson){
+   const path=[]
+   for(let j=0;j<v.length;j+=3)path.push([O0+v[j]/10,v[j+2]/10,-O1-v[j+1]/10])
+   if(wilsonRoad(path,v,home,wilson,park))continue
+  }
   for(let i=3;i<v.length;i+=3){
    const a=[O0+v[i-3]/10,v[i-1]/10,-(O1+v[i-2]/10)],b=[O0+v[i]/10,v[i+2]/10,-(O1+v[i+1]/10)]
    home((a[0]+b[0])/2,(a[2]+b[2])/2)?.yard.push([a,b])
@@ -330,6 +356,30 @@ export function outside(data,out,own=0){
   const e=O0+trees[i],n=O1+trees[i+1]
   home(e,-n)?.trees.push([e,n])
  }
+ // First value is the number of pairs also used on Light. All positions
+ // still go through the normal Bloor bridge and valley clearance checks.
+ const grove=data.id==='2'&&out.valley_woods
+ // Index nearby woodland floor samples once. Blend into the existing
+ // grass at the canopy edge without changing the banks or their heights.
+ const litter=new Map()
+ if(grove)for(let i=1;i<grove.length;i+=2){
+  const e=O0+grove[i],n=O1+grove[i+1]
+  home(e,-n)?.trees.push([e,n,false,null,i>2*grove[0]?2:1])
+  const k=Math.floor(e/8)+65536*Math.floor(n/8)
+  for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){
+   const j=k+a+65536*b
+   if(!litter.has(j))litter.set(j,[])
+   litter.get(j).push(e,n)
+  }
+ }
+ if(verges)for(let i=0;i<(out.trees_allen?.length??0);i+=2){
+  const e=O0+out.trees_allen[i],n=O1+out.trees_allen[i+1]
+  home(e,-n)?.trees.push([e,n,true])
+ }
+ if(verges)for(let i=0;i<(out.allen_understory?.length??0);i+=3){
+  const e=O0+out.allen_understory[i],n=O1+out.allen_understory[i+1]
+  home(e,-n)?.trees.push([e,n,true,out.allen_understory[i+2]])
+ }
  const spans=out.spans_estimated??[]
  for(const r of rows)r.span=spans.find(v=>r.s>v.s0-12&&r.s<v.s1+12)
  // Use the actual portal positions for the chamber. The mapped arch
@@ -356,7 +406,16 @@ export function outside(data,out,own=0){
   const noise=(u,v)=>{const i=Math.floor(u),j=Math.floor(v),a=u-i,b=v-j;return lerp(lerp(hash(i,j),hash(i+1,j),a),lerp(hash(i,j+1),hash(i+1,j+1),a),b)}
   const steep=Math.min(1,Math.hypot(de,dn)*4),dry=noise(e/70,n/70)
   const shade=(1+(noise(e/45+31,n/45)-.5)*.16)*(1-Math.max(-.18,Math.min(.22,(de-dn)*.6)))
-  return [0,1,2].map(k=>Math.pow(lerp(lerp([106,124,74][k],[123,128,86][k],dry),[82,104,56][k],steep)/255,2.2)*shade)
+  const under=litter.get(Math.floor(e/8)+65536*Math.floor(n/8))
+  let mix=0
+  if(under)for(let i=0;i<under.length;i+=2){
+   const r=(under[i]-e)**2+(under[i+1]-n)**2
+   mix=Math.max(mix,Math.min(1,(49-r)/36))
+  }
+  return [0,1,2].map(k=>{
+   const grass=lerp(lerp([106,124,74][k],[123,128,86][k],dry),[82,104,56][k],steep)
+   return Math.pow(lerp(grass,[84,76,51][k],mix)/255,2.2)*shade
+  })
  }:null
  // the wider ground: cells of the grid that the strips beside the line do not cover
  const nodes=new Map(),ends=new Map()
@@ -417,19 +476,24 @@ export function outside(data,out,own=0){
    s:from.s+dx*from.rz-dz*from.rx,h:p.y,h1:p.y,o1:st.gap,stn:true}
   return a.stn?[edge,bend(b)]:[bend(a),edge]
  }
- function build(k,detail=0,tod=0){
+ function build(k,detail=0,tod=0,snow=false){
   const c=chunks.get(k),p=[],col=[],idx=[],kinds=[],caps=[]
   if(!c)return {p,col,idx,kinds,caps,bld:[],trees:[]}
   let kind='ground'
+  const wear=[]
   const covered=[]
   const cover=start=>covered.push([start,p.length/3])
   const pool=s=>skylight(s,detail)
   function quad(a,b,d,e,colour,light=1){
-   const n=p.length/3,r=(colour>>16&255)/255,g=(colour>>8&255)/255,bl=(colour&255)/255
+   const n=p.length/3,r=colour>>16&255,g=colour>>8&255,bl=colour&255
    // vertex colours are linear
-   const l=v=>Math.pow(v,2.2)*light
-   // 2 more red: gravel, see light.js
-   for(const q of [a,b,d,e]){p.push(q[0],q[1],q[2]);col.push(l(r)+(colour===PEBBLE?2:0),l(g)+(GRASS.has(colour)?2:0),l(bl))}
+   const l=v=>LINEAR[v]*light
+   // Adding 2 flags gravel in red, grass in green and wall streaks in blue (light.js).
+   const red=l(r)+(colour===PEBBLE||colour===ALLEN.stone||colour===ALLEN.bed?2:0)
+   const green=l(g)+(GRASS.has(colour)?2:0)
+   const blue=l(bl)+(colour===CUT||colour===SCREEN||colour===ALLEN.wall?2:0)
+   p.push(a[0],a[1],a[2],b[0],b[1],b[2],d[0],d[1],d[2],e[0],e[1],e[2])
+   col.push(red,green,blue,red,green,blue,red,green,blue,red,green,blue)
    idx.push(n,n+1,n+2,n,n+2,n+3)
    kinds.push(kind,kind)
   }
@@ -440,9 +504,22 @@ export function outside(data,out,own=0){
    if(soft)[a,b,d,e].forEach((q,i)=>{const c=soft(q[0],q[2]);col.splice(n+i*3,3,c[0],c[1]+2,c[2])})
   }
   /** a grass bank between two rows, each end in its own row's green */
+  function dry(i,x,z,shade=0){
+   const patch=Math.min(1,Math.max(0,.1+1.15*Math.sin(x*.39+z*.15)*Math.cos(z*.33-x*.15)+.38*Math.sin(z*.71)))
+   const t=.018*Math.sin(x*.148+z*.27)
+   const r=.352+t-.182*patch,g=.286+t-.071*patch,b=.148+t-.057*patch
+   col[i]=lerp(r,.057,shade);col[i+1]=2+lerp(g,.091,shade);col[i+2]=lerp(b,.031,shade)
+  }
   function slope(a,b,A,B,sg){
    const n=col.length
    strip(a,b,A[1],A[2],B[1],B[2],BANK[0])
+   if(onAllen(a.s)){
+    for(let j=n;j<col.length;j+=3){
+     const top=j===n+3||j===n+6
+     dry(j,p[j],p[j+2],top&&a.s>=13030?.95:0)
+    }
+    return
+   }
    for(const [i,r] of [[0,a],[1,a],[2,b],[3,b]]){
     const c=tint(r.x+sg,r.z,BANK),l=k=>Math.pow((c>>k&255)/255,2.2)
     col.splice(n+i*3,3,l(16),l(8)+2,l(0))
@@ -458,14 +535,26 @@ export function outside(data,out,own=0){
   // Lines 1 and 2 out of doors: gravel from wall to wall round both tracks, and a trough with concrete lids for the cables
   // beside each, on the side with room (photos: infrastructure.js). It sinks to the slab where a station or a bridge begins.
   const low=r=>!!(r.stn||r.deck||r.span)
-  function gravel(a,b){
+  // Share the colour of a row with both adjacent spans. Random flat
+  // colours per strip made rectangular patches below the fence.
+  function vergeGrass(a,b,u,v,fa,fb){
+   // Interpolate across small, shared samples rather than a single
+   // yellow quad the full width of the roadway.
+   const off=col.length,steps=4
+   for(let i=0;i<steps;i++){
+    const A=k=>[lerp(a[u],a[v],k/steps),fa],B=k=>[lerp(b[u],b[v],k/steps),fb]
+    strip(a,b,A(i),A(i+1),B(i),B(i+1),BANK[0])
+   }
+   for(let i=off;i<col.length;i+=3)dry(i,p[i],p[i+2])
+  }
+  function gravel(a,b,deck){
    kind='floor'
    const across=r=>{
     const [n,f]=r.o1<0?[r.o1,0]:[0,r.o1],[hn,hf]=r.o1<0?[r.h1,r.h]:[r.h,r.h1],d=low(r)?.74:.26,m=(n+f)/2
     return [[Math.min(r.cL,n-1.9),hn-d-.1],[n-1.8,hn-d],[n+Math.min(1.8,m-n),hn-d],[m,(hn+hf)/2-d-(f-n>5?.06:0)],[f-Math.min(1.8,f-m),hf-d],[f+1.8,hf-d],[Math.max(r.cR,f+1.9),hf-d-.1]]
    }
    const A=across(a),B=across(b)
-   for(let i=0;i<6;i++)strip(a,b,A[i],A[i+1],B[i],B[i+1],PEBBLE)
+   for(let i=0;i<6;i++)strip(a,b,A[i],A[i+1],B[i],B[i+1],deck?BRIDGE_FLOOR:onAllen(a.s)?(i===2||i===3?ALLEN.stone:ALLEN.bed):PEBBLE)
    if(low(a)||low(b))return
    const joint=Math.floor(a.s/8)%2,room=r=>Math.abs(r.o1)>6.4
    for(const t of [0,1]){
@@ -475,7 +564,7 @@ export function outside(data,out,own=0){
     }
     const u=spot(a),v=spot(b);if(!u||!v||u[1]!==v[1])continue
     const ya=(t?a.h1:a.h)-.13,yb=(t?b.h1:b.h)-.13,g=u[1],p=d=>[u[0]+g*d,ya],q=d=>[v[0]+g*d,yb],foot=([x,y])=>[x,y-.25]
-    strip(a,b,p(2.02),p(2.5),q(2.02),q(2.5),joint?COPE:LIDS)
+    strip(a,b,p(2.02),p(2.5),q(2.02),q(2.5),onAllen(a.s)?ALLEN.path:joint?COPE:LIDS,onAllen(a.s)&&joint?.95:1)
     strip(a,b,foot(p(2.02)),p(2.02),foot(q(2.02)),q(2.02),SEAM,.75)
     strip(a,b,foot(p(2.5)),p(2.5),foot(q(2.5)),q(2.5),SEAM,.85)
    }
@@ -485,15 +574,21 @@ export function outside(data,out,own=0){
    if(b.s-a.s<.05)continue
    const start=p.length/3
    const open=!a.cov,apron=Math.min(a.depth,b.depth)<16
-   const seam=Math.floor(a.s/8)%2
+   // The common deck follows the original row pair, even where farRails
+   // eases the second track into a station at a different chainage.
+   const slab=open&&(a.br||b.br)&&route.section((a.s+b.s)/2)==='bridge'
    if(open||apron){
     kind='floor'
     const fa=a.h-FLOOR,fb=b.h-FLOOR
     // grass between the fence and Allen Road, as the photos in infrastructure.js show; elsewhere yards share the floor
     const verge=open&&!a.stn&&!b.stn&&verges&&a.s>verges[0]&&a.s<verges[1]
-    if(verge)for(const [u,v,m] of [['L','cL',1],['cL','cR',0],['cR','R',2]])strip(a,b,[a[u],fa],[a[v],fa],[b[u],fb],[b[v],fb],m?tint(a.x+m,a.z,GREENS):GRAVEL)
-    else strip(a,b,[a.L,fa],[a.R,fa],[b.L,fb],[b.R,fb],a.stn?SLAB:GRAVEL)
-    if(open&&!(low(a)&&low(b)))gravel(a,b)
+    if(verge){
+     vergeGrass(a,b,'L','cL',fa,fb)
+     strip(a,b,[a.cL,fa],[a.cR,fa],[b.cL,fb],[b.cR,fb],slab?BRIDGE_FLOOR:GRAVEL)
+     vergeGrass(a,b,'cR','R',fa,fb)
+    }
+    else strip(a,b,[a.L,fa],[a.R,fa],[b.L,fb],[b.R,fb],slab?BRIDGE_FLOOR:a.stn?SLAB:GRAVEL)
+    if(open&&!(low(a)&&low(b)))gravel(a,b,slab)
    }
    if(!open){
     kind='ground'
@@ -505,7 +600,7 @@ export function outside(data,out,own=0){
    }
    const deck=a.deck&&b.deck,boxed=!open&&a.br&&b.br
    if(boxed){
-    for(const sg of ['L','R'])strip(a,b,[a[sg],a.h-1.6],[a[sg],a.h+LID],[b[sg],b.h-1.6],[b[sg],b.h+LID],seam?WALL:SEAM,.85)
+    for(const sg of ['L','R'])strip(a,b,[a[sg],a.h-1.6],[a[sg],a.h+LID],[b[sg],b.h-1.6],[b[sg],b.h+LID],CUT,.85)
    }
    if(deck||boxed){
     kind='deck'
@@ -525,10 +620,10 @@ export function outside(data,out,own=0){
     const A=a[name],B=b[name]
     if(deck){
      kind='wall'
-     for(const [y0,y1,colour] of [[-1.6,-FLOOR,SEAM],[-FLOOR,.9,seam?WALL:SEAM]])strip(a,b,[A.x,a.h+y0],[A.x,a.h+y1],[B.x,b.h+y0],[B.x,b.h+y1],colour,.85)
+     for(const [y0,y1,colour] of [[-1.6,-FLOOR,SEAM],[-FLOOR,.9,CUT]])strip(a,b,[A.x,a.h+y0],[A.x,a.h+y1],[B.x,b.h+y0],[B.x,b.h+y1],colour,.85)
     }else if(open){
      kind='wall'
-     strip(a,b,A.q[0],A.q[1],B.q[0],B.q[1],seam?WALL:SEAM,sg<0?.92:.8)
+     strip(a,b,A.q[0],A.q[1],B.q[0],B.q[1],CUT,sg<0?.92:.8)
      if(A.run||B.run){
       kind='slope'
       slope(a,b,A.q,B.q,sg)
@@ -540,7 +635,7 @@ export function outside(data,out,own=0){
       let ta=A.q[2],tb=B.q[2]
       if(!A.run&&!B.run&&Math.min(A.T-a.h,B.T-b.h)<.9){
        const ya=Math.max(A.T,a.h+.9),yb=Math.max(B.T,b.h+.9)
-       strip(a,b,[A.x,a.h-FLOOR],[A.x,ya],[B.x,b.h-FLOOR],[B.x,yb],seam?WALL:SEAM,.88)
+       strip(a,b,[A.x,a.h-FLOOR],[A.x,ya],[B.x,b.h-FLOOR],[B.x,yb],CUT,.88)
        ta=[A.x,ya];tb=[B.x,yb]
       }
       for(const y of [.55,1.15])strip(a,b,[ta[0],ta[1]+y],[ta[0],ta[1]+y+.09],[tb[0],tb[1]+y],[tb[0],tb[1]+y+.09],IRON)
@@ -561,10 +656,10 @@ export function outside(data,out,own=0){
     }
     // a barrier between the tracks and whatever shares the floor; at a platform a screen
     const core=sg<0?'cL':'cR'
-    if(open&&Math.abs(A.x-a[core])>2){
+    if(open&&Math.abs(A.x-a[core])>2&&!(sg<0&&yard?.open(a.s))&&!(wilson&&sg>0&&a.s>9390&&a.s<10325)){
      kind='barrier'
      const x0=a[core],x1=b[core],tall=a.stn?1.9:.85
-     strip(a,b,[x0,a.h-FLOOR],[x0,a.h-FLOOR+tall],[x1,b.h-FLOOR],[x1,b.h-FLOOR+tall],seam?COPE:WALL,.85)
+     strip(a,b,[x0,a.h-FLOOR],[x0,a.h-FLOOR+tall],[x1,b.h-FLOOR],[x1,b.h-FLOOR+tall],!a.stn&&onAllen(a.s)?ALLEN.wall:SCREEN,.85)
      if(a.stn){strip(a,b,[x0,a.h+2.4],[x0,a.h+2.52],[x1,b.h+2.4],[x1,b.h+2.52],IRON);upright(a,x0,a.h+1.1,a.h+2.52,.12,IRON)}
      else{
       upright(a,x0,a.h+.1,a.h+1.5,.09,IRON)
@@ -582,7 +677,10 @@ export function outside(data,out,own=0){
      const xa=t?a.o1:0,xb=t?b.o1:0,ya=t?a.h1:a.h,yb=t?b.h1:b.h
      kind='floor'
      const bed=t===own?-.52:-.4,stony=open&&!low(a)&&!low(b)
-     if(!stony)strip(a,b,[xa-1.7,ya+bed],[xa+1.7,ya+bed],[xb-1.7,yb+bed],[xb+1.7,yb+bed],BALLAST)
+     // Preserve the station join and existing ballast limits. Allow the
+     // same 6 m apron as the occupied track where the two spans are apart.
+     const w=slab&&t!==own&&Math.min(Math.abs(a.o1),Math.abs(b.o1))>6.4?3:1.7
+     if(!stony)strip(a,b,[xa-w,ya+bed],[xa+w,ya+bed],[xb-w,yb+bed],[xb+w,yb+bed],slab?BRIDGE_FLOOR:BALLAST)
      kind='rail'
      for(const e of [-.7845,.7845])strip(a,b,[xa+e-.033,ya],[xa+e+.033,ya],[xb+e-.033,yb],[xb+e+.033,yb],RAIL)
      if(t===own)continue
@@ -590,21 +688,38 @@ export function outside(data,out,own=0){
      // the ballast. Continue the dark steel down to the sleepers.
      for(const e of [-.7845,.7845])for(const side of [-1,1]){
       const x=xa+e,z=xb+e
-      strip(a,b,[x+side*.033,ya],[x+side*.012,ya-.16],[z+side*.033,yb],[z+side*.012,yb-.16],0x503b32)
+      strip(a,b,[x+side*.033,ya],[x+side*.012,ya-.16],[z+side*.033,yb],[z+side*.012,yb-.16],slab?0x707b82:0x503b32)
      }
      // End the power rail separately where the platform spacing
      // leaves its mapped alignment. Never sweep it across a train path.
      const clear=(r,q)=>!r.stn&&Math.abs(r.o1)>=Math.abs(q.o1)
-     if(clear(a,near[0])&&clear(b,near[1])){
+     if(clear(a,near[0])&&clear(b,near[1])&&!(wilson&&t===0&&powerGap(a.s,b.s))){
       const g=Math.sign(xa-(own?a.o1:0))||1,u=xa+g*1.24,v=xb+g*1.24
       strip(a,b,[u-.0675,ya+.224],[u+.0675,ya+.224],[v-.0675,yb+.224],[v+.0675,yb+.224],POWER)
       strip(a,b,[u-g*.0675,ya+.1],[u-g*.0675,ya+.224],[v-g*.0675,yb+.1],[v-g*.0675,yb+.224],POWER)}
-     const pitch=stony?.61:10/7,half=stony?.1:.14,long=stony?1.25:1.13
+     const pitch=stony&&!slab?.61:10/7,half=slab?(pitch-.026)/2:stony?.1:.14,long=slab?1.135:stony?1.25:1.13
      for(let n=Math.ceil(a.s/pitch);n*pitch<b.s;n++){
-      const lay=s=>{const u=(s-a.s)/(b.s-a.s),x=lerp(xa,xb,u),y=lerp(ya,yb,u)-.16;return [[x-long,y],[x+long,y],u]}
+      const lay=s=>{const u=(s-a.s)/(b.s-a.s),x=lerp(xa,xb,u),y=lerp(ya,yb,u)-(slab?.15:.16);return [[x-long,y],[x+long,y],u]}
       const one=lay(n*pitch-half),two=lay(n*pitch+half)
       const P=(q,v)=>{const u=q[2],m=at(a,v[0],v[1]),o=at(b,v[0],v[1]);return [lerp(m[0],o[0],u),v[1],lerp(m[2],o[2],u)]}
-      quad(P(one,one[0]),P(one,one[1]),P(two,two[1]),P(two,two[0]),stony?TIES[n&3]:TIE)
+      quad(P(one,one[0]),P(one,one[1]),P(two,two[1]),P(two,two[0]),slab?BRIDGE_PAD:stony?TIES[n&3]:TIE)
+      if(!slab)continue
+      // TTC Asset Management Plan 2024 ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¾Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â¦ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â§8.2.4.1, fig. 8-6: the viaduct
+      // rails clip directly to concrete beams. Match trackbed's paired
+      // fastenings with just their two visible faces on the far track.
+      for(const e of [-1,1])for(const r of [-.7845,.7845]){
+       const z=(n+e/4)*pitch
+       const face=(w,d,h,col)=>{
+        const corner=(dx,dz)=>{
+         const u=(z+dz-a.s)/(b.s-a.s),y=lerp(ya,yb,u)+h
+         const m=at(a,xa+r+dx,y),o=at(b,xb+r+dx,y)
+         return [lerp(m[0],o[0],u),y,lerp(m[2],o[2],u)]
+        }
+        quad(corner(-w,-d),corner(w,-d),corner(w,d),corner(-w,d),col)
+       }
+       face(.165,.11,-.104,0x232328)
+       face(.1275,.09,-.0785,0x555259)
+      }
      }
     }
    }
@@ -791,7 +906,15 @@ export function outside(data,out,own=0){
   if(c.bloor)for(const span of c.bloor)drawBloor(span,quad)
   // the streets and lanes
   for(const {road,a,b,n} of c.roads){
-   if(road.bloor)continue
+   if(road.bloor||road.island||road.attached)continue
+   if(road.yorkdale){
+    if(n===1){kind='deck';drawYorkdale(road,quad,detail)}
+    continue
+   }
+   if(wilson&&road.kind==='foot'&&road.bridge&&Math.abs(road.p[0][0]+5831.5)<.2&&Math.abs(road.p[0][2]+10475.4)<.2){
+    if(n===1){kind='deck';yardWalk(road,localMesh,quad,detail)}
+    continue
+   }
    const dx=b[0]-a[0],dz=b[2]-a[2],l=Math.hypot(dx,dz)
    if(l<.05)continue
    const nx=-dz/l,nz=dx/l,w=road.w/2
@@ -805,11 +928,20 @@ export function outside(data,out,own=0){
    }
    const band=(o0,o1,y,colour,light=1,from=a,to=b)=>quad(P(from,o0,y),P(from,o1,y),P(to,o1,y),P(to,o0,y),colour,light)
    const wall=(o,y0,y1,colour,light)=>quad(P(a,o,y0),P(a,o,y1),P(b,o,y1),P(b,o,y0),colour,light)
+   const near=verges&&road.kind==='lane'&&locate((a[0]+b[0])/2,(a[2]+b[2])/2,1)
+   const allen=near&&near.d<48&&onAllen(near.row.s)
    kind=road.bridge?'deck':'road'
    if(road.mouth&&(a===road.mouth.node||b===road.mouth.node)){
     band(-w,0,0,0x53565a);band(0,w,0,0x53565a)
-   }else band(-w,w,0,road.kind==='foot'?0x96948c:road.kind==='lane'?0x46494e:0x53565a)
+   }else band(-w,w,0,road.kind==='foot'?0x96948c:allen?ALLEN.road:road.kind==='lane'?0x46494e:0x53565a)
+   // Ordinary unsplit two-lane roadway quads only. Store offsets so the
+   // renderer can add tyre wear without changing collision or source colours.
+   if(!allen&&(road.kind==='lane'||road.kind==='major')&&w>=2.9&&w<=5.5&&!road.mouth)wear.push(col.length-12)
    const low=G((a[0]+b[0])/2,-(a[2]+b[2])/2),raised=road.bridge||(a[1]+b[1])/2-low>1.2
+   if(allen&&!road.bridge&&!raised){
+    const side=near.across*(nx*near.row.rx+nz*near.row.rz)>0?-1:1
+    band(side*w,side*(w+.65),-.015,ALLEN.sand)
+   }
    if(road.kind==='lane'||road.kind==='major'){
     kind='paint'
     if(!road.openEdge?.has(a)&&!road.openEdge?.has(b))band(-w+.5,-w+.66,.02,0xd8b64a)
@@ -836,7 +968,7 @@ export function outside(data,out,own=0){
    }else if(ramped.has(b)){
     kind='ramp'
     for(const o of [-w,w]){
-     quad(P(a,o,road.base[n-1]-a[1]),P(a,o),P(b,o),P(b,o,road.base[n]-b[1]),n%2?WALL:SEAM,.85)
+     quad(P(a,o,road.base[n-1]-a[1]),P(a,o),P(b,o),P(b,o,road.base[n]-b[1]),CUT,.85)
      wall(o,0,.8,COPE,.9)
     }
    }else if(raised){
@@ -858,13 +990,42 @@ export function outside(data,out,own=0){
      post(2.75,1,-d-.7,-d+.05)
     }
     for(const o of [-w,w]){
+     if(road.sidewalks?.has(Math.sign(o))){
+      sidewalk(road,n,Math.sign(o),P,quad,(a,b,c,d)=>{
+       kind='parapet';quad(a,b,c,d,IRON,.9);kind='deck'
+      })
+      continue
+     }
      wall(o,-d,0,SEAM,.85)
      kind='parapet';wall(o,0,road.kind==='foot'?1.2:1,road.kind==='foot'?IRON:COPE,.9);kind='deck'
     }
    }
   }
   kind='yard'
-  for(const [a,b] of c.yard){
+  if(wilson&&k===Math.floor(9900/CHUNK)){
+   const mesh=localMesh(wilson.origin,wilson.right,quad)
+   wilsonShop(mesh,detail,tod===2,snow,(a,b)=>drawSiding(a,b,quad,detail))
+  }
+  for(const plan of switches){
+   const lo=k*CHUNK,hi=lo+CHUNK
+   if(plan.last+2>lo&&plan.first-2<hi)drawWilsonLink(plan,route,quad,lo,hi,value=>{kind=value})
+  }
+  if(c.parked)drawStorage(c,quad,detail,tod===2,snow)
+  if(davis!=null&&k===Math.floor(davis/CHUNK)){
+   const mesh=localMesh(route.pos(0,0,davis),route.axis(davis)[1],quad)
+   crossing(mesh.box,mesh.quad,detail,tod===2,snow)
+   yardLights(mesh.box,mesh.quad,detail,tod===2)
+   drawOffice(mesh.box,mesh.quad,detail,tod===2,snow)
+   stationFences(mesh.box,mesh.quad,detail)
+   drawCarhouse(mesh.box,mesh.quad,detail,tod===2,snow)
+   shopLeads(mesh.P,(a,b)=>drawSiding(a,b,quad,detail))
+  }
+  for(const [a,b,siding,across=0] of c.yard){
+   if(siding){
+    const level=across>64||(!detail&&across>32)?-1:across>32?Math.min(detail,1):detail
+    drawSiding(a,b,quad,level)
+    continue
+   }
    const dx=b[0]-a[0],dz=b[2]-a[2],l=Math.hypot(dx,dz)
    if(l<.05)continue
    const nx=-dz/l,nz=dx/l,P=(q,o,y)=>[q[0]+nx*o,q[1]+y,q[2]+nz*o]
@@ -887,26 +1048,35 @@ export function outside(data,out,own=0){
   }
   // where a tree stands, its height and the radius of its crown; surroundings.js draws it
   const planted=[]
-  for(const [e,n] of c.trees){
+  for(const [e,n,belt,layer,wood] of c.trees){
+   if(wood===2&&!detail)continue
    const ground=G(e,n)-.2,u=hash(e,n)
    if(valley&&valley.near(e,-n))continue
    if(bloorSpans.some(({a,dx,dz,length})=>{
     const x=e-a[0],z=-n-a[2],s=x*dx+z*dz
     return s>-4&&s<length+4&&Math.abs(x*dz-z*dx)<16
    }))continue
-   let h=5+u*5
+   let h=wood?6+u*5:belt?7+u*6:5+u*5
    // under a bridge they stop short of it
    const l=locate(e,-n,1)
    if(l&&l.row.br&&Math.abs(l.across-l.row.o1/2)<19)h=Math.min(h,l.row.h-4.5-ground)
    if(h<3)continue
-   planted.push([e,ground,-n,h,h*.42])
+   if(layer!=null&&l){
+    // Anchor to the inclined face, not the terrain above the cutting.
+    const wall=l.across<0?l.row.left:l.row.right
+    const inset=Math.abs(l.across-wall.x)
+    const base=wall.run>inset?lerp(wall.q[1][1],wall.q[2][1],inset/wall.run):ground
+    h=[3.6,5.9,8.1][layer]+u*(layer+2)
+    planted.push([e,base-h*.29,-n,h,h*.42])
+   }else if(wood)planted.push([e,ground,-n,h,h*.42,1])
+   else planted.push([e,ground-(belt?h*.13:0),-n,h,h*.42])
   }
   let sky
   if(covered.length){
    sky=new Float32Array(p.length/3).fill(1)
    for(const [a,b] of covered)sky.fill(0,a,b)
   }
-  return {p,col,idx,kinds,caps,bld:c.bld,trees:planted,sky}
+  return {p,col,idx,kinds,caps,bld:c.bld,trees:planted,sky,wear}
  }
  /** the wall over a tunnel mouth: from what lies below on the open side up to the ground over the tunnel */
  function mouth(open,cov,quad,caps,air){
@@ -939,6 +1109,28 @@ export function outside(data,out,own=0){
   const bottom=x=>x<r.L?(x>left.q[2][0]?slope(left,x):openL(x)):x>r.R?(x<right.q[2][0]?slope(right,x):openR(x)):floor
   const top=x=>x<cov.L?covL(x):x>cov.R?covR(x):lid(x)
   const holes=[0,r.o1].map(o=>[o-TUBE,o+TUBE])
+  // Islington east has a third rectangular opening, with chamfered
+  // corners. Carry the two webs to daylight only at wide shared boxes.
+  // Narrow the inner reveals slightly on the smaller viaduct portals.
+  const gap=Math.abs(r.o1)
+  if(gate===2&&gap>6&&gap<SHARED){
+   const l=Math.min(0,r.o1),h=Math.max(0,r.o1)
+   const axis=Math.min(2.95,gap/2-.74),reveal=.29
+   holes[0]=[l-TUBE,l+axis-reveal]
+   holes[1]=[h-axis+reveal,h+TUBE]
+   holes.push([l+axis+reveal,h-axis-reveal])
+   const P=(x,y,z=0)=>{const p=at(r,x,y);return [p[0]-r.rz*z*air,p[1],p[2]+r.rx*z*air]}
+   for(const [a,b] of holes){
+    const cut=Math.min(.53,(b-a)*.32)
+    for(const d of [-1,1]){
+     const x=d<0?a:b,u=x-d*cut
+     quad(P(x,brow-cut),P(x,brow),P(u,brow),P(x,brow-cut),WALL,.78)
+     quad(P(x,brow-cut),P(u,brow),P(u,brow,.64),P(x,brow-cut,.64),WALL,.55)
+     quad(P(x,floor),P(x,brow-cut),P(x,brow-cut,.64),P(x,floor,.64),WALL,.64)
+    }
+    quad(P(a+cut,brow),P(b-cut,brow),P(b-cut,brow,.64),P(a+cut,brow,.64),WALL,.48)
+   }
+  }
   const cuts=new Set([r.L,r.R,cov.L,cov.R,left.q[2][0],right.q[2][0],...holes.flat()])
   for(const o of samples){cuts.add(left.q[2][0]-o);cuts.add(right.q[2][0]+o);cuts.add(cov.L-o);cuts.add(cov.R+o)}
   const lo=Math.min(r.L,cov.L),hi=Math.max(r.R,cov.R)
@@ -1197,4 +1389,36 @@ function lidRoads(roads,edges,G,locate){
    })
   }
  }
+}
+
+// Once the Don layer is ready, retire the old surface *before* anything
+// (lots, lamps, parked cars, foliage) can be placed on its triangles.
+export function inDon(x,z){
+ return Math.abs((-z-3418)*.966-(x-1400)*.259)>59&&Math.abs(x-1400)<425&&Math.abs(z+3418)<907
+}
+export function nearViaduct(q){
+ const {idx,p}=q
+ for(let i=0;i<idx.length;i+=3){
+  if(q.kinds[i/3]==='portal')continue
+  const a=3*idx[i],b=3*idx[i+1],c=3*idx[i+2]
+  if(inDon((p[a]+p[b]+p[c])/3,(p[a+2]+p[b+2]+p[c+2])/3)){
+   idx[i+1]=idx[i+2]=idx[i]
+   q.kinds[i/3]='retired'
+  }
+ }
+ q.trees=q.trees.filter(v=>!inDon(v[0],v[2]))
+ q.bld=q.bld.filter(({p})=>!inDon(p.reduce((x,a)=>x+a[0],0)/p.length,-p.reduce((z,a)=>z+a[1],0)/p.length))
+}
+
+export function trimDonParking(v){
+ // A clipped parking triangle can straddle the edge of a retired face.
+ let end=0
+ for(let i=0;i<v.p.length;i+=9){
+  if(inDon((v.p[i]+v.p[i+3]+v.p[i+6])/3,(v.p[i+2]+v.p[i+5]+v.p[i+8])/3))continue
+  if(end<i){v.p.copyWithin(end,i,i+9);v.col.copyWithin(end,i,i+9)}
+  end+=9
+ }
+ v.p.length=v.col.length=end
+ v.cars=v.cars.filter(c=>!inDon(c.p[0],c.p[2]))
+ v.lamps=v.lamps.filter(c=>!inDon(c.p[0],c.p[2]))
 }

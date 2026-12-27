@@ -1,11 +1,11 @@
 // Waiting passengers: one instanced body per station and per luggage kind, plus umbrellas in rain and toques in snow.
 import*as THREE from'three';import{MB,rnd}from'./util.js';import{U}from'./materials.js';
 const T={value:0},tick=()=>{T.value=performance.now()/1000};
-/** white parts take the coat colour, blue parts a darker version for trousers, everything else keeps its own */
+/** white parts take the coat colour, blue parts are trousers in one of four dark plain colours, everything else keeps its own */
 const manMat=new THREE.MeshLambertMaterial({vertexColors:true});manMat.onBeforeCompile=s=>{s.uniforms.uN=U.night;s.uniforms.uSn=U.snow;s.uniforms.uT=T;s.vertexShader='uniform float uSn,uT;\n'+s.vertexShader.replace('#include <color_vertex>',`#include <color_vertex>
 vColor.rgb=color.rgb;
 #ifdef USE_INSTANCING_COLOR
-if(color.r>.97&&color.g>.97)vColor.rgb=instanceColor.rgb;else if(color.b>.97&&color.r<.03)vColor.rgb=instanceColor.bgr*.35+.02;
+if(color.r>.97&&color.g>.97)vColor.rgb=instanceColor.rgb;else if(color.b>.97&&color.r<.03){float k=fract(sin(instanceMatrix[3].x*12.99+instanceMatrix[3].z*78.23)*437.58);vColor.rgb=k<.4?vec3(.025,.035,.07):k<.7?vec3(.018,.018,.022):k<.88?vec3(.07,.07,.075):vec3(.17,.13,.085);}
 #endif`).replace('#include <begin_vertex>',`#include <begin_vertex>
 if(color.r>.97&&color.g>.97)transformed.xz*=1.+.16*uSn; // winter coats
 #ifdef USE_INSTANCING
@@ -39,6 +39,8 @@ const UX=-.21,UZ=.14,UR=.51;
 const brolly=(()=>{const m=new MB(),n=8;for(let i=0;i<n;i++){const a=i/n*6.283,b=(i+1)/n*6.283,p=(t,r,y)=>[UX+Math.cos(t)*r,y,UZ+Math.sin(t)*r];m.quad(p(a,UR,1.98),p(b,UR,1.98),p(b,.03,2.2),p(a,.03,2.2),W)}m.box(UX,1.48,UZ,.025,1.46,.025,[.2,.2,.2]);m.box(UX,2.2,UZ,.065,.04,.065,SH);m.box(-.24,.76,.085,.036,.035,.16,SH,.50);return shared(m)})();
 const toque=(()=>{const m=new MB();m.box(0,1.775,-.005,.2,.09,.23,W);m.box(0,1.845,-.005,.14,.06,.16,W);m.box(0,1.90,-.005,.06,.05,.06,[.8,.8,.8]);m.box(0,1.49,.01,.19,.09,.19,[.55,.12,.1]);return shared(m)})();
 const M=new THREE.Matrix4(),q=new THREE.Quaternion(),Y=new THREE.Vector3(0,1,0),v=new THREE.Vector3(),s3=new THREE.Vector3(),c=new THREE.Color();
+/** burgundy, navy, olive, camel, teal, red, plum, light grey, beige, forest green */
+const COATS=[0x6b2630,0x2b3f63,0x4f5638,0x9a7551,0x2f5c5e,0xa03a32,0x553a55,0x9a9c9e,0xb3a58c,0x2d4a38];
 /** people: [x,y,z,yaw,covered] in the group's frame. Returns the weather extras so they can be switched */
 export function crowd(group,people,seed){const r=rnd(seed),by=[[],[],[]],um=[],open=[],hat=[],wet=[];
   for(const p of people){const k=r(),kid=r()<.08,h=kid?.66+r()*.1:.9+r()*.17,w=(.9+r()*.26)*h,q0=[p,w,h,w];by[k<.55?0:k<.82?1:2].push(q0);if(r()<.55&&!p[4]){
@@ -49,6 +51,6 @@ export function crowd(group,people,seed){const r=rnd(seed),by=[[],[],[]],um=[],o
     }
     if(r()<.65)hat.push(q0)}
   const put=(geo,list,mat,col,cast)=>{if(!list.length)return null;const im=new THREE.InstancedMesh(geo,mat,list.length);list.forEach(([p,w,h,d],i)=>{im.setMatrixAt(i,M.compose(v.set(p[0],p[1],p[2]),q.setFromAxisAngle(Y,p[3]),s3.set(w,h,d)));im.setColorAt(i,col())});im.castShadow=cast;im.computeBoundingSphere();group.add(im);return im};
-  const coat=()=>r()<.55?c.setHSL(.6,.12,.03+r()*.2):c.setHSL(r(),.45,.09+r()*.3);
+  const coat=()=>r()<.55?c.setHSL(.6,.12,.03+r()*.2):c.setHex(COATS[Math.floor(r()*COATS.length)]).multiplyScalar(.7+r()*.45);
   by.forEach((l,i)=>{const im=put(kinds[i],l,manMat,coat,true);if(im){im.name="passengers";im.onBeforeRender=tick}});
   const u=put(brolly,um,gear,()=>r()<.6?c.setRGB(.025,.025,.03):c.setHSL(r(),.6,.2),false),t=put(toque,hat,gear,()=>c.setHSL(r(),.5,.12+r()*.2),false);if(u){u.visible=false;wet.push(['wet',u])}if(t){t.visible=false;wet.push(['snow',t])}return wet}

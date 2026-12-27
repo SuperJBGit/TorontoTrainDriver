@@ -6,7 +6,8 @@
 export const FOOT=[
  // by Union, seen from the CN Tower in "CN Tower Roundhouse Park Toronto.jpg" (Commons)
  {name:'SkyWalk',way:32023075,look:'vault',w:5.2,path:[[-272.2,-45.9],[-258.6,-93.8],[-295.5,-135.9],[-380,-160.9]],deck:[[0,12.7],[193.9,12.7]],over:[0,193.9],inside:true,piers:[8,[34,[2.2,-2.2]],[49,[2.2,-2.2]],[63.5,[0]],89,106,128,150,172,190]},
- {name:'Convention Centre bridge',way:32023076,look:'hall',w:3.1,path:[[-335.8,-141],[-353.2,-82.6]],deck:[[0,12.6],[60.9,12.6]],over:[0,60.9],inside:true,grey:true,piers:[3,24.2,[39.5,[1,-1]]]},
+ // Estimated 1.5 m extension into the SkyWalk. Keep the piers in place.
+ {name:'Convention Centre bridge',way:32023076,look:'hall',w:3.1,path:[[-335.372,-142.438],[-353.2,-82.6]],deck:[[0,12.6],[62.437,12.6]],over:[0,62.437],inside:true,grey:true,piers:[4.5,25.7,[41,[1,-1]]]},
  {name:'Rod Robbie Bridge',way:22689361,look:'wide',w:6.5,path:[[-590.7,-147.5],[-575.3,-197.7]],deck:[[0,14.3],[52.5,14.3]],piers:[3,49.5],
   ends:[{d:[-.29,.957],side:-1,foot:6.3,n:2,run:7,r:2.6},{d:[.29,-.957],side:1,foot:6.7,n:2,run:7,r:2.6}]},
  {name:'bridge beside it',way:34773419,look:'hall',plain:true,w:1.8,path:[[-573.5,-145],[-560,-191.7]],deck:[[0,13.4],[48.6,13.4]],over:[0,48.6],grey:true,towers:[[-1.5,5.6,4.6],[50.5,6,4.6]]},
@@ -15,7 +16,8 @@ export const FOOT=[
  // Allow for the service road below the south end of the north span.
  {name:'Garrison Crossing, north',way:658946529,look:'arch',w:2.5,path:[[-2212.5,-412.5],[-2214.6,-457.5],[-2217.1,-510.5],[-2207,-531]],deck:[[0,6.75],[45,11.8],[98.1,11.8],[121,8.85]],over:[46,97],lean:1,piers:[22,46,97]},
  {name:'Garrison Crossing, south',way:664532812,look:'arch',w:2.5,path:[[-2193.4,-533.5],[-2172.8,-585],[-2153.5,-633.5],[-2178,-647],[-2204,-666]],deck:[[0,8.5],[55.5,14.6],[107.7,14.6],[167.9,7.8]],over:[56,106.5],lean:-1,piers:[28,56,106.5,136]},
- {name:'King Liberty Bridge',way:690839656,look:'hall',w:2.7,path:[[-2850.6,-481.2],[-2865.6,-428.3]],deck:[[0,14.3],[55,14.3]],over:[0,55],towers:[[-4,10.9,5.6],[59,8.2,6.4]]},
+ // Estimated end overlaps of 0.22 m into the original stair towers.
+ {name:'King Liberty Bridge',way:690839656,look:'hall',w:2.7,path:[[-2850.213,-482.566],[-2865.884,-427.299]],deck:[[0,14.3],[57.446,14.3]],over:[0,57.446],towers:[[-2.58,10.9,5.6],[60.42,8.2,6.4]]},
  {name:'Wallace Avenue footbridge',way:940818514,look:'old',w:1.5,path:[[-5866.8,1769.4],[-5806,1785.2]],deck:[[0,45],[62.8,45]],spans:[[1.5,19.7],[19.7,45],[45,61]],piers:[1.5,19.7,45,61],
   ends:[{d:[.57,-.82],side:1,foot:36.9,n:2,run:6.6},{d:[.25,-.97],side:1,foot:37.6,n:2,run:6.6}]},
  {name:'Dowling Avenue Bridge',way:482124460,look:'plain',w:1.2,path:[[-4576,-1108.4],[-4584.4,-1078.1]],deck:[[0,18.9],[31.4,18.9]],piers:[1,30.4],

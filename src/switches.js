@@ -4,7 +4,7 @@
 import * as THREE from 'three';import{MB,clamp,lerp}from'./util.js';import{railMat,snowy}from'./materials.js';
 const G=.7525,HW=.036,OFF=HW*2+.045,   // rail centre, half railhead, centre spacing that leaves a 45 mm flangeway
   CL=500,SUB=200,SEE=650,NEAR=80;               // cluster size, draw distance, and how close a cluster shows tie sides and plates
-const tieMat=snowy(new THREE.MeshLambertMaterial({vertexColors:true}),.45,'swtie');
+export const tieMat=snowy(new THREE.MeshLambertMaterial({vertexColors:true}),.45,'swtie');
 const TOP=[.52,.51,.5],SIDE=[.23,.15,.11],CAST=[.095,.08,.07],WOOD=[.135,.105,.08],PLATE=[.12,.08,.06],BOX=[.22,.24,.245],LID=[.3,.32,.32],ROD=[.07,.065,.06],DUCT=[.085,.09,.095];
 
 /** a baked centreline piece: three coords, distance along, vertex tangents the way world.js takes them */

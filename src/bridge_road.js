@@ -117,13 +117,22 @@ export function* roadDeck(k,all,T,G,O,origin,approach,streets=[]){
   const end=P.at(-1),east=p=>Math.round(10*(p[0]+origin[0])),north=p=>Math.round(-10*(p[2]+origin[1]));
   const lanes=freeway(east(P[0]),north(P[0]),east(end),north(end));
   const mask=nearPaint(k,all);
-  const road=(a,b,wa,wb,direction=1)=>{
+  const road=(a,b,wa,wb,direction=1,centreWidth=Math.min(wa,wb))=>{
     // Some elevated carriageways extend over a kilometre beyond their
     // owner. Keep outlying stripes in the non-shadow wall mesh so a
     // nearby driver still sees them after the 520 m detail cut in bridges.js.
     const markings=lanes&&k.own&&(outlying(a)||outlying(b))?(O.W??D):D
+    // Only two non-junction approaches have a varying shoulder or
+    // crossfall. Interpolate the actual eleven-point pavement section.
+    const paintPt=(v,l,h)=>{
+      if(!v.join)return pt(v,l,h);
+      // A narrower shoulder at Millwood must not bend the centreline.
+      const lo=v.paintLeft??-v.w,offset=l<0?l*(-lo)/v.w:l;
+      const t=clamp((offset-lo)*10/(v.w-lo),0,10),i=Math.min(9,Math.floor(t)),f=t-i;
+      return v.join[i].map((x,j)=>x+(v.join[i+1][j]-x)*f+(j===1?h:0));
+    };
     const strip=(u,v,r,col,h,dashed=false)=>{
-      const p=pt(a,u-r,h),q=pt(a,u+r,h),s=pt(b,v+r,h),t=pt(b,v-r,h);
+      const p=paintPt(a,u-r,h),q=paintPt(a,u+r,h),s=paintPt(b,v+r,h),t=paintPt(b,v-r,h);
       const blocks=mask(pt(a,u,0),pt(b,v,0),lanes?dashed:col===yellow);
       if(!blocks&&!dashed){markings.quad(p,q,s,t,col);return}
       const lerp=(A,B,f)=>A.map((x,i)=>x+(B[i]-x)*f);
@@ -154,7 +163,7 @@ export function* roadDeck(k,all,T,G,O,origin,approach,streets=[]){
       for(const s of [-1,1])strip(s*(wa-.52),s*(wb-.52),.075,s*lanes*direction<0?yellow:white,.025);
       return;
     }
-    if(Math.min(wa,wb)>=6.5)for(const l of [-.14,.14])strip(l,l,.075,yellow,.025);
+    if(centreWidth>=6.5)for(const l of [-.14,.14])strip(l,l,.075,yellow,.025);
     else strip(0,0,.095,yellow,.025);
     for(const sign of [-1,1])strip(sign*(wa-.52),sign*(wb-.52),.075,white,.025);
   };
@@ -224,6 +233,37 @@ export function* roadDeck(k,all,T,G,O,origin,approach,streets=[]){
         else if(i%2)beam(D,pt(p,a,(hi+lo)/2+.1),pt(p,b,(hi+lo)/2+.1),.3,(hi-lo)*.75,shade(tone,.8))}}}
   yield;
   }
+  // Raised Gardiner banks at Ellis. Follow the outside shoulder in local
+  // east/north metres, including the eastbound taper into the wider road.
+  if(origin[0]===-7000&&origin[1]===1000&&w===6.7){
+    const bank=(p,knots)=>{
+      const [x,y,z]=pt(p,w-.15,0),path=[[x,-z],...knots]
+      let last
+      for(let j=1;j<path.length;j++){
+        const [a,b]=path[j-1],dx=path[j][0]-a,dn=path[j][1]-b,len=Math.hypot(dx,dn),n=Math.ceil(len/3)
+        for(let i=j===1?0:1;i<=n;i++){
+          const X=a+dx*i/n,Z=-b-dn*i/n,Y=i?G(X,Z):y
+          const section=(r,h)=>[X+r*dn/len,Y+h,Z+r*dx/len]
+          const P=section(-.19,-.28),Q=section(.19,-.28),U=section(-.105,i?.88:1.08),V=section(.105,i?.88:1.08)
+          if(last){
+            const [L,R,A,B]=last
+            S.quad(L,A,U,P,CON);S.quad(R,Q,V,B,CON);S.quad(A,B,V,U,CON2)
+          }else S.quad(P,Q,V,U,CON)
+          last=[P,Q,U,V]
+        }
+      }
+      const [L,R,A,B]=last
+      S.quad(L,A,B,R,CON)
+    }
+    if(east(P[0])===-68245&&north(P[0])===-8179&&east(end)===-68631&&north(end)===-8390){
+      bank(pts[0],[[204.85,205.13],[233.86,219.04]])
+      bank(pts.at(-1),[[48.94,117.37]])
+    }
+    if(east(P[0])===-68560&&north(P[0])===-8516&&east(end)===-68173&&north(end)===-8306){
+      bank(pts[0],[[133.21,135.11],[118.49,124.59],[64.53,92.03]])
+      bank(pts.at(-1),[[215.25,179.63],[247.91,196.4]])
+    }
+  }
   // supports, lined up with the tracks under them
   const frame=u=>{const p=at(k,u);let tx=-p.dz,tz=p.dx,best=60;if(under)T.near(p.x,p.z,22,(s,d,y)=>{if(y<p.y-2&&d<best){best=d;const l=Math.hypot(s.bx-s.ax,s.bz-s.az)||1;tx=(s.bx-s.ax)/l;tz=(s.bz-s.az)/l}});
     if(tx*-p.dz+tz*p.dx<0){tx=-tx;tz=-tz}const sin=Math.abs(tx*p.dz-tz*p.dx),half=(w-.2)/Math.max(sin,.55);
@@ -244,6 +284,7 @@ export function* roadDeck(k,all,T,G,O,origin,approach,streets=[]){
     if(ramp){
       if(don)donWalkEnds(S,ramp,pe,-dir);
       const edge=(v,s,base=false)=>[v.x-s*v.w*v.dz,base?v.base:v.y,v.z+s*v.w*v.dx];
+      const lane=v=>v.w-.8*(1-Math.min(1,v.d/10));
       for(let i=1;i<ramp.length;i++){
         const a=ramp[i-1],b=ramp[i];
         if(b.join){
@@ -251,6 +292,7 @@ export function* roadDeck(k,all,T,G,O,origin,approach,streets=[]){
           // across the traffic lanes. Tie the first panel to the deck.
           const at=(v,j)=>v.join?v.join[j]:pt(v,(j-5)*v.w/5,0);
           for(let j=0;j<10;j++)S.quad(at(a,j),at(a,j+1),at(b,j+1),at(b,j),[.093,.093,.10]);
+          if(ramp.paintJoin)road(a,b,lane(a),lane(b),-dir,w-.8);
           for(const j of [0,10]){
             const u=at(a,j),v=at(b,j),foot=(p,h)=>[p[0],Math.min(p[1]-.25,h),p[2]];
             const i=j?1:0;
@@ -259,7 +301,6 @@ export function* roadDeck(k,all,T,G,O,origin,approach,streets=[]){
           continue;
         }
         S.quad(edge(a,-1),edge(a,1),edge(b,1),edge(b,-1),[.093,.093,.10]);
-          const lane=v=>v.w-.8*(1-Math.min(1,v.d/10));
           road(a,b,lane(a),lane(b),-dir);
         for(const s of [-1,1]){
           const l=s>0?a:b,r=s>0?b:a;

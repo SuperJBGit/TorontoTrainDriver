@@ -1,3 +1,4 @@
+import {tubes,tubeTop} from './university.js'
 import * as T from 'three'
 // What makes a subway station look used: large names, posters, furniture, stairs and its kind of roof.
 // Sizes and places are estimates. Lines made from data only; lineScene.js draws one slice at a time.
@@ -13,49 +14,62 @@ function texture(canvas){
  return map
 }
 // The name as it stands on the wall tile: letters only, in the band's colour. w, h: metres for capitals CAP high.
-function wallName(text,trim='#252525',wall='#d8d5c3'){
- const c=document.createElement('canvas'),font='bold '+FONT+'px Arial'
+function wallName(text,trim='#252525',wall='#d8d5c3',sub=''){
+ const c=document.createElement('canvas'),font=(text==='MUSEUM'||text==='ST PATRICK'||text==="QUEEN'S PARK" ?'':'bold ')+FONT+'px Arial'
  let ctx=c.getContext('2d');ctx.font=font
- c.width=Math.min(WIDE,Math.ceil(ctx.measureText(text).width)+24);c.height=HIGH
+ if(text==='ST PATRICK')ctx.letterSpacing='13px'
+ if(text==="QUEEN'S PARK")ctx.letterSpacing='10px'
+ if(text==='MUSEUM')ctx.letterSpacing='21px'
+ // Bay's smaller, widely spaced YORKVILLE fits the same decal. Keep
+ // the capital height and texel density of the main name unchanged.
+ const title=ctx.measureText(text).width,small='bold 43px Arial',gap=6
+ let subWidth=0
+ if(sub){
+  ctx.letterSpacing="0px";ctx.font=small
+  for(const ch of sub)subWidth+=ctx.measureText(ch).width+gap
+  subWidth-=gap
+ }
+ c.width=Math.min(WIDE,Math.ceil(Math.max(title,subWidth))+24)
+ c.height=sub?184:HIGH
  ctx=c.getContext('2d');ctx.font=font;ctx.textAlign='center';ctx.textBaseline='alphabetic'
- const y=HIGH/2+FONT*.358,max=c.width-16
+ if(text==='ST PATRICK')ctx.letterSpacing='13px'
+ if(text==="QUEEN'S PARK")ctx.letterSpacing='10px'
+ const y=(sub?70:HIGH/2)+FONT*.358,max=c.width-16
  // a few bands sit close to their tile in colour: edge those letters so that they can still be read
  const [a,b]=[light(trim),light(wall)].sort((p,q)=>q-p)
- if((a+.05)/(b+.05)<2){
+ if(text!=='MUSEUM'&&(a+.05)/(b+.05)<2){
   ctx.lineJoin='round';ctx.lineWidth=9;ctx.strokeStyle=light(trim)>.22?'#1d1b18':'#f4f2ea'
   ctx.strokeText(text,c.width/2,y,max)
  }
- ctx.fillStyle=trim;ctx.fillText(text,c.width/2,y,max)
- const h=CAP*HIGH/(FONT*.716)
+ if(text==='MUSEUM'){
+  // Copper letters with a narrow edge.
+  ctx.letterSpacing='21px';
+  ctx.strokeStyle='#301d12';ctx.lineWidth=3;ctx.strokeText(text,c.width/2,y,max)
+  ctx.fillStyle='#f4a241';ctx.fillText(text,c.width/2,y,max)
+ }else{ctx.fillStyle=trim;ctx.fillText(text,c.width/2,y,max)}
+ if(sub){
+  ctx.letterSpacing="0px";ctx.font=small;ctx.textAlign='left'
+  let x=(c.width-subWidth)/2
+  for(const ch of sub){
+   ctx.fillText(ch,x,150)
+   x+=ctx.measureText(ch).width+gap
+  }
+ }
+ const h=CAP*c.height/(FONT*.716)
  const mat=new T.MeshBasicMaterial({map:texture(c),transparent:true,depthWrite:false,color:0xe2e2e2})
- mat.userData={w:h*c.width/HIGH,h,name:text}
+ mat.userData={w:h*c.width/c.height,h,name:text}
  return mat
 }
-// Six made-up posters (colour fields and simple shapes) and this line's map, side by side in one picture.
-const CELL=384,SHEET=CELL*8
+import {POSTERS,MAP_ART,MAP_WIDTH,SHEET,paintPosters,cell} from './posterArt.js'
 export const AD={w:1.65,h:1.1,y:TOP+1.55},MAP={w:2.2,h:1.1,y:TOP+1.55}
 function posterSheet(data){
  const c=document.createElement('canvas');c.width=SHEET;c.height=256
  const g=c.getContext('2d')
  const fill=(col,x,y,w,h)=>{g.fillStyle=col;g.fillRect(x,y,w,h)}
  const disc=(col,x,y,r)=>{g.fillStyle=col;g.beginPath();g.arc(x,y,r,0,Math.PI*2);g.fill()}
- const shape=(col,...p)=>{g.fillStyle=col;g.beginPath();p.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.closePath();g.fill()}
- const designs=[
-  x=>{fill('#1f5673',x,0,CELL,256);disc('#f2b134',x+270,92,58);shape('#2f8f83',[x,256],[x+120,120],[x+250,256]);shape('#17414f',[x+110,256],[x+255,140],[x+CELL,256])},
-  x=>{fill('#e8e2d0',x,0,CELL,256);for(let i=0;i<5;i++)fill(['#c8442f','#e2803a','#f0b740','#4c8c6b','#2c5d84'][i],x+40+i*62,60+i%2*30,46,156-i%2*30)},
-  x=>{fill('#7b2d52',x,0,CELL,256);disc('#f4d8c6',x+128,128,82);disc('#d9596b',x+168,128,56);fill('#f4d8c6',x+262,70,88,20);fill('#f4d8c6',x+262,112,64,20)},
-  x=>{fill('#24262d',x,0,CELL,256);for(let i=0;i<7;i++)disc(['#5fd0c5','#ef6f6c','#f7d25c'][i%3],x+46+i*49,128+58*Math.sin(i*1.7),22+i%3*9)},
-  x=>{fill('#dfe9ee',x,0,CELL,256);fill('#3b7a4a',x,170,CELL,86);for(let i=0;i<4;i++){shape('#24583a',[x+40+i*86,190],[x+74+i*86,62+i%2*34],[x+108+i*86,190])}disc('#e86f3c',x+320,54,30)},
-  x=>{fill('#f0b740',x,0,CELL,256);shape('#c8442f',[x,0],[x+190,0],[x,190]);fill('#22344a',x+150,64,190,36);fill('#22344a',x+150,120,150,18);fill('#22344a',x+150,152,120,18)}
- ]
- designs.forEach((d,i)=>{
-  d(i*CELL)
-  // two bars where a poster has its words
-  fill('#ffffffd8',i*CELL+28,206,190,18);fill('#ffffffa0',i*CELL+28,232,128,10)
-  g.strokeStyle='#d8d8d2';g.lineWidth=10;g.strokeRect(i*CELL+5,5,CELL-10,246)
- })
+ paintPosters(g)
  // the map: one line, a dot and a name for every station
- const x=6*CELL,w=CELL*2,list=data.stops
+ const x=SHEET-MAP_WIDTH,w=MAP_WIDTH,list=data.stops
  fill('#f6f5ef',x,0,w,256);fill(data.colour,x,0,w,30);fill(data.colour,x+24,190,w-48,12)
  g.font='bold 15px Arial';g.textAlign='left'
  list.forEach((st,i)=>{
@@ -66,11 +80,14 @@ function posterSheet(data){
  fill('#9a9a94',x+24,226,210,10);fill('#c4c4bd',x+260,226,130,10)
  return new T.MeshBasicMaterial({map:texture(c),color:0xe2e2e2})
 }
-// which part of the sheet a poster (0 to 5) or the map (6) takes
-const cell=i=>i<6?[i*CELL/SHEET,(i+1)*CELL/SHEET]:[6*CELL/SHEET,1]
+
 /** materials for one line: names[i] is the wall name of data.stops[i] */
 export function kitMaterials(data,styles){
- return {names:data.stops.map(st=>wallName(st.name.toUpperCase(),styles[st.look]?.painted??styles[st.look]?.trim,styles[st.look]?.wall)),sheet:posterSheet(data)}
+ const names=data.stops.map(st=>{
+  const style=styles[st.look]??{}
+  return wallName((style.platformName??st.name).toUpperCase(),style.painted??style.trim,style.wall,style.wallSub)
+ })
+ return {names,sheet:posterSheet(data)}
 }
 
 /** out of doors without a roof of its own over the tracks: a covered hall is drawn as if it were under ground */
@@ -78,14 +95,18 @@ export const airy=(st,style)=>!!st.outside&&!style?.hall&&!style?.back
 /** where the parts of a station lie: x to the right of the driven track, as lineScene.js draws it */
 export function shape(st,style={}){
  const side=st.side==='right'?1:-1,centre=st.platform==='centre'
- const width=centre?Math.max(1,Math.min(14,st.gap-3.36)):5.9,far=EDGE+width
+ const width=centre?Math.max(1,Math.min(14,st.gap-3.36)):st.widths?.[0]??5.9,far=EDGE+width
+ const otherWidth=st.widths?.[1]??5.9,otherFar=st.widths?EDGE+otherWidth:7.58
  const two=st.gap>3.35&&st.gap<18
- const a=centre?-2.6:-st.gap-(st.divided?2.6:7.58),b=centre?st.gap+2.6:far
+ const a=centre?-2.6:-st.gap-(st.divided?2.6:otherFar),b=centre?st.gap+2.6:far
  const wide=style.over?SHELTER:SCREEN
- return {side,centre,width,far,two,a,b,height:Number(style.ceiling)||5.6,
+ // Stand signs and stairs behind the west tactile strip, leaving the view open.
+ const yard=st.widths?(width<otherWidth?b:a):null
+ const mount=(x,n)=>x===yard?{yard:true,x:side*(x+n*.68)}:{}
+ return {side,centre,width,otherWidth,yard,far,two,a,b,height:Number(style.ceiling)||5.6,
   // the walls, with the way each one faces. Out of doors: where name and poster boards stand on posts, along the
   // back of a side platform, or for an island beyond each track, just inside the screen outside.js draws there
-  walls:!airy(st,style)?[{x:side*a,n:side,hidden:st.divided&&!centre},{x:side*b,n:-side,hidden:st.divided&&centre}]
+  walls:!airy(st,style)?[{x:side*a,n:side,...mount(a,1),hidden:st.divided&&!centre},{x:side*b,n:-side,...mount(b,-1),hidden:st.divided&&centre}]
    :centre?[{x:-side*wide,n:side},{x:side*(st.gap+wide),n:-side}]
    :[{x:side*far,n:-side},...two?[{x:-side*(st.gap+7.58),n:side}]:[]]}
 }
@@ -137,18 +158,18 @@ function hang(out,wall,free,nameW,seed,map,keep){
   if(help)out.stands.push({type:'help',x:wall.x+wall.n*.23,n:wall.n,ds:help.ds,len:.4,dx:.12})
  }
  let n=seed
- for(const gap of fits(AD.w))if(gap!==chart&&gap!==help?.gap)out.frames.push({wall,ds:(gap[0]+gap[1])/2,w:AD.w,h:AD.h,y:AD.y,art:n++%6})
+ for(const gap of fits(AD.w))if(gap!==chart&&gap!==help?.gap)out.frames.push({wall,ds:(gap[0]+gap[1])/2,w:AD.w,h:AD.h,y:AD.y,art:POSTERS[n++%POSTERS.length]})
 }
 const plans=new WeakMap()
 /** everything that stands in station st: ds is metres along the track from its middle */
 export function plan(route,st,style,kit){
  const known=plans.get(st)
  if(known&&known.style===style&&known.kit===kit)return known
- const q=shape(st,style),nameW=airy(st,style)&&!style.over?BOARD:kit?.names[st.index]?.userData.w??6
+ const q=shape(st,style),nameW=st.name==='Museum'?5.55:airy(st,style)&&!style.over?BOARD:kit?.names[st.index]?.userData.w??6
  const out={style,kit,q,names:[],frames:[],stands:[],stairs:[]}
  // the platforms: the far edge of each (null: an island, with the columns down its middle) and the way it faces
  const platforms=q.centre?[{back:null,x:q.side*(EDGE+q.width/2),n:-q.side}]
-  :[{back:q.side*q.far,n:-q.side},...q.two&&!st.divided?[{back:-q.side*(st.gap+7.58),n:q.side}]:[]]
+  :[{back:st.widths?q.walls[1].x:q.side*q.far,n:-q.side},...q.two&&!st.divided?[{back:st.widths?q.walls[0].x:-q.side*(st.gap+7.58),n:q.side}]:[]]
  // Two stairs to a platform, about its third points, rising away from the train that comes in. On an island they
  // stand down the middle at the joint of two cars, where nobody waits, and take a column's place.
  const third=(route.half??69)/3
@@ -159,7 +180,7 @@ export function plan(route,st,style,kit){
    out.stairs.push({ds:m*25.3,len:7,x0:at[0],x1:at[1],back:p.back})
   }
  }
- const pitch=third,spots=freeSpots(route,st,out.stairs.filter(u=>u.back===null).map(u=>[u.ds-u.len/2,u.ds+u.len/2]),style.lean)
+ const pitch=third,spots=freeSpots(route,st,out.stairs.filter(u=>u.back===null).map(u=>[u.ds-u.len/2-(style.tubes?2.2:0),u.ds+u.len/2+(style.tubes?2.2:0)]),style.lean)
  const add=(type,x,n,ds,len,dx)=>out.stands.push({type,x,n,ds,len,dx})
  platforms.forEach((p,i)=>{
   if(p.back===null){
@@ -186,6 +207,13 @@ export function plan(route,st,style,kit){
   }
  })
  out.stands=out.stands.filter(q=>q.ds!==null)
+ if(style.tubes)for(const u of out.stands){
+  // Narrow fittings along the inner face of each tube. The map is
+  // two-sided, flush with the partition, without freestanding legs.
+  if(u.type==='map'){u.dx=.27;continue}
+  if(u.type==='bench')u.dx=.30
+  u.x+=u.n*(.41+u.dx)
+ }
  q.walls.forEach((wall,i)=>{
   if(wall.hidden)return
   // out of doors the map and the emergency point already stand on the platform
@@ -196,7 +224,19 @@ export function plan(route,st,style,kit){
  })
  // where a wall is glazed there are no posters and every second name only, so that windows are left
  const g=style.glazed,e=route.stops[0].index?-1:1,at=q=>g&&q.ds*e>=g.from&&q.ds*e<=g.to
- if(g){out.frames=out.frames.filter(q=>q.art===6||!at(q));const seen=new Map();out.names=out.names.filter(q=>{if(!at(q))return true;const n=(seen.get(q.wall)??0)+1;seen.set(q.wall,n);return n%2===1})}
+ if(g){out.frames=out.frames.filter(q=>q.art===MAP_ART||!at(q));const seen=new Map();out.names=out.names.filter(q=>{if(!at(q))return true;const n=(seen.get(q.wall)??0)+1;seen.set(q.wall,n);return n%2===1})}
+ if(st.widths)out.frames=out.frames.filter(f=>!f.wall.yard)
+ // Keep art walls clear and long bare stretches between poster groups.
+ if(style.tubes||st.name==='Union'||st.name==='Museum')out.frames=out.frames.filter(f=>f.art===MAP_ART)
+ if(['Rosedale','Osgoode','Summerhill'].includes(st.name)){
+  const count=new Map()
+  out.frames=out.frames.filter(f=>{
+   if(f.art===MAP_ART)return true
+   const n=count.get(f.wall)??0
+   count.set(f.wall,n+1)
+   return n%3===0
+  })
+ }
  plans.set(st,out)
  return out
 }
@@ -280,6 +320,8 @@ export function roofAt(st,style,x){
  // PDF p.128, Ceiling Height. Read as 3.14 m at Sheppard West and 2.52 m
  // at Union above the platform edge. Track heights, arch curve and crown
  // are estimates. https://www.toronto.ca/legdocs/mmis/2025/ttc/bgrd/backgroundfile-256301.pdf#page=128
+ if(style.tubes)return tubeTop(q,x)
+ if(style.centreDrop&&Math.abs(x*q.side-EDGE-q.width/2)<=q.width/2-1.5)return q.height-style.centreDrop
  if(style.platformLid&&x*q.side>=EDGE-1e-6&&x*q.side<=q.far+1e-6)return style.platformLid
  if(style.islandVault){
   const u=Math.min(1,Math.abs(x-q.side*(EDGE+q.width/2))/(q.width/2))
@@ -299,6 +341,8 @@ export function roofAt(st,style,x){
 export function bands(st,style){
  if(st.outside)return null
  const q=shape(st,style)
+ if(style.tubes)return {x:[q.side*1.82,q.side*(q.far-.14)],h:q.height-.014,k:.38}
+ if(st.name==='Museum')return {x:[q.side*(EDGE+.72),q.side*(q.far-.7)],h:q.height-.24,k:.58}
  if(style.islandVault){
   const mid=q.side*(EDGE+q.width/2),dx=q.width/2-.14
   return {x:[mid-dx,mid+dx],h:q.height-.018,k:style.polish??.4}
@@ -311,6 +355,7 @@ export function ceiling(route,st,p,style,s,box,quad){
  const {side,width,far,a,b,height}=p.q,deck=style.deck??'#a29f95'
  const lid=(x,y,w,h,z,l,col)=>{for(const [x0,x1,z0,z1] of clear(p,st.s,x-w/2,x+w/2,z-l/2,z+l/2))box((x0+x1)/2,y,(z0+z1)/2,x1-x0,h,z1-z0,col)}
  const mid=side*(EDGE+width/2),across=airy(st,style)?width:b-a,centre=airy(st,style)?mid:side*(a+b)/2
+ if(style.tubes){tubes(st,p,style,s,box,quad,lid);return}
  if(style.roof==='glass'){skylight(st,p,style,s,box,quad);return}
  if(style.roof==='vault'){
   const n=16,tone=style.slats??deck
@@ -343,10 +388,21 @@ export function ceiling(route,st,p,style,s,box,quad){
  // back: a wall along the back of each platform and a flat canopy over each, with the sky over the tracks between them
  // (Rosedale and Davisville, photos of 2023 and 2026 on Wikimedia Commons; sizes are estimates)
  if(style.back){
-  for(const [c,edge,in_] of [[mid,side*(EDGE+.12),side],[-side*(st.gap+EDGE+2.95),-side*(st.gap+EDGE+.12),-side]]){
-   lid(c,height+.16,width+.3,.32,s,4,deck);lid(c,height-.04,width-.1,.08,s,4,style.slats)
+  // Model only the underside of the thin panels bolted to the slab.
+  const soffit=style.tiledPost?(x,y,w,h,z,l,col)=>{
+   const v=y-h/2
+   for(const [u,r,a,b] of clear(p,st.s,x-w/2,x+w/2,z-l/2,z+l/2))
+    quad([u,v,a],[r,v,a],[r,v,b],[u,v,b],col)
+  }:lid
+  for(const [c,edge,in_,span] of [[mid,side*(EDGE+.12),side,width],[-side*(st.gap+EDGE+p.q.otherWidth/2),-side*(st.gap+EDGE+.12),-side,p.q.otherWidth]]){
+   lid(c,height+.16,span+.3,.32,s,4,deck);soffit(c,height-.04,span-.1,.08,s,4,style.slats)
    lid(edge,height+.1,.1,.62,s,4,style.fascia)
-   lid(edge+in_*.75,height-.13,.3,.14,s,4,0x555555);lid(edge+in_*.75,height-.217,.2,.04,s,3.78,0xfff9ec)
+   // Davisville, May 2026: a dark return beneath the trackside edge.
+   if(st.widths){
+    soffit(edge+in_*.34,height-.106,.77,.05,s,4,0x3b302b)
+    lid(edge+in_*.93,height-.128,.045,.08,s,4,0x555148)
+   }
+   lid(edge+in_*.75,height-.13,.3,.14,s,4,0x555555);soffit(edge+in_*.75,height-.217,.2,.04,s,3.78,0xfff9ec)
   }
   return
  }
@@ -373,7 +429,55 @@ export function ceiling(route,st,p,style,s,box,quad){
  }
  // in a covered hall what hangs under the slab reaches over the tracks too
  const all=style.hall?b-a-.3:width,at=style.hall?side*(a+b)/2:mid
- lid(airy(st,style)?mid:side*(a+b)/2,height+.16,across,.32,s,4,deck)
+ if(style.column==='between'&&!p.q.centre&&!st.outside&&!st.divided){
+  // Jane and Christie: the platform strips light the edges of a dark slab.
+  // Keep its visible underside at the surveyed height. The spacing of
+  // transverse joints and section of the centre beam are estimates.
+  const opposite=-side*(st.gap+EDGE+width/2),axis=-side*st.gap/2
+  lid(side*(a+b)/2,height+.2,across,.24,s,4,deck)
+  const face=(x,w,h,l,col)=>{
+   for(const [u,v,c,d] of clear(p,st.s,x-w/2,x+w/2,s-l/2,s+l/2))
+    quad([u,h,c],[v,h,c],[v,h,d],[u,h,d],col)
+  }
+  face(mid,width,height,4,deck)
+  face(opposite,width,height,4,style.slats??deck)
+  const lamp=-side*(st.gap+2.4)
+  face(lamp,.19,height-.217,3.78,0xfff9ec)
+  // Visible edge of the opposite light channel, cut at the stair openings.
+  for(const [u,v,c,d] of clear(p,st.s,lamp-.095,lamp+.095,s-2,s+2)){
+   const edge=side>0?v:u
+   quad([edge,height,c],[edge,height,d],[edge,height-.217,d],[edge,height-.217,c],0x66635f)
+  }
+  const span=st.gap+2*EDGE
+  // Interpolate light across each half instead of drawing bands. The
+  // narrow joint occupies part of this surface, never a coplanar decal.
+  for(const d of [-1,1]){
+   const edge=axis+d*span/2
+   for(const [z,l,col] of [[s-2,.054,0x484644],[s-1.946,3.946,0x666460]]){
+    const e=z+l
+    quad([edge,height,z],[edge,height,e],[axis,height,e],[axis,height,z],col,.144)
+   }
+  }
+  face(axis,.44,height-.11,4,0x373536)
+  for(const u of [axis-.22,axis+.22])quad([u,height,s-2],[u,height,s+2],[u,height-.11,s+2],[u,height-.11,s-2],0x474543)
+ }else if(st.name==='Museum'&&p.q.centre){
+  // An island here. Keep the existing warm slab and spill light from
+  // the two platform edges out towards the brown exhibit walls.
+  lid(centre,height+.2,across,.24,s,4,deck)
+  for(const [edge,wall] of [[EDGE,a],[far,b]]){
+   const x=side*edge,y=side*wall
+   for(const [z,l,col] of [[s-2,.054,0x473e37],[s-1.946,3.946,0x665b51]]){
+    quad([x,height,z],[x,height,z+l],[y,height,z+l],[y,height,z],col,.21)
+   }
+  }
+  lid(mid,height+.04,width,.08,s,4,0xeeeae2)
+  for(const side of [-1,1]){
+   const u=mid+side*width*.34
+   const strip=(w,y,c)=>quad([u-w,y,s-2],[u+w,y,s-2],[u+w,y,s+2],[u-w,y,s+2],c)
+   strip(.18,height-.013,0xb9b8ae)
+   strip(.095,height-.035,0xfffaf1)
+  }
+ }else lid(airy(st,style)?mid:side*(a+b)/2,height+.16,across,.32,s,4,deck)
  if(style.platformLid){
   // Union. A separate suspended soffit ends at the platform lip.
   const h=style.platformLid
@@ -394,7 +498,14 @@ export function ceiling(route,st,p,style,s,box,quad){
  if(style.roof==='smooth'){
   // flat panels over the platform, with a thin joint every two metres
   lid(mid,height-.04,width-.1,.08,s,4,style.slats)
-  for(const z of [-1,1])lid(mid,height-.085,width-.1,.012,s+z,.03,'#a5a39b')
+  if(style.centreDrop){
+   // Islington. Keep the measured edge and both lamp rows. Estimate
+   // the lower central soffit and clip it to the existing stair openings.
+   const h=height-style.centreDrop
+   lid(mid,(height+h)/2,width-3,height-h,s,4,style.slats)
+   // Offset beyond both the centre piers and the hanging exit signs.
+   lid(mid,h-.045,1.12,.09,s+1,.52,0xfff9ec)
+  }else for(const z of [-1,1])lid(mid,height-.085,width-.1,.012,s+z,.03,style.joint??'#a5a39b')
  }else if(style.roof==='long'){
   // deep concrete beams along the platform (Lawrence West)
   for(let k=0;k<Math.floor(width/1.5);k++)lid(side*(EDGE+.9+k*1.5),height-.24,.42,.46,s,4,style.beam)
@@ -597,7 +708,7 @@ export function star(x,s,top,y,r,box,quad){
  for(const k of [0,2,4]){const [cx,cz]=at(k,r);box(cx,(y+top)/2,cz,.03,top-y,.03,0x1c1b1a)}
 }
 /** a column from the platform to the roof: square, or ten sided */
-export function column(style,x,s,top,post,box,quad){
+export function column(style,x,s,top,post,box,quad,quality=2){
  if(style.column==='round'){
   // sixteen sides, each a shade of its own: nothing here is lit, so the roundness has to be painted
   const ring=(r,y0,y1,tint)=>{
@@ -618,7 +729,24 @@ export function column(style,x,s,top,post,box,quad){
   }
   ring(.25,TOP,top,post);ring(.29,TOP,TOP+.3,0x5a5e5e)
   return
- }else{const w=style.thick??.38;box(x,(top+1)/2,s,w,top-1,w,post);box(x,1.2,s,w+.08,.3,w+.08,style.thick?0x8d8a82:0x434747)}
+ }
+ const w=style.thick??.38
+ box(x,(top+1)/2,s,w,top-1,w,post)
+ box(x,1.2,s,w+.08,.3,w+.08,style.thick?0x8d8a82:0x434747)
+ if(style.tiledPost&&quality){
+  // Davisville platform, May 2026. Narrow joints in golden-brown tile.
+  for(const d of [-1,1])for(const across of [true,false]){
+   const a=w/2+.003
+   const P=(u,y)=>across?[x+d*a,y,s+u]:[x+u,y,s+d*a]
+   const band=(l,r,b,t,col)=>quad(P(l,b),P(r,b),P(r,t),P(l,t),col)
+   for(let k=1;k<16;k++){
+    const h=1.35+(top-1.35)*k/16
+    band(-a,a,h,h+.006,0xc29560)
+   }
+   for(const u of [-w/4,0,w/4])band(u-.003,u+.003,1.35,top,0xb88c52)
+  }
+ }
+ if(style.collar)box(x,top-.09,s,w+.012,.18,w+.012,style.collar)
 }
 // A flight going up through the ceiling: open steps over side walls in the station's tile, a hand rail, the wall at
 // its head and daylight or lamps from the floor above. h: underside of the ceiling; wall, trim: the station's colours.
@@ -685,8 +813,12 @@ export function furnish(route,st,p,style,s,kit,box,quad,sign,names){
    posts(off(wall,at,w,.02),at,w,NAME_Y)
   }else if(kit){
    const mat=kit.names[st.index]
+   if(wall.yard){
+    posts(off(wall,at,w,.02),at,w,NAME_Y)
+    box(off(wall,at,w,.07),NAME_Y,at,.08,mat.userData.h+.16,w+.18,0xcdb88f)
+   }
    if(style.plate)box(off(wall,at,w,.08),NAME_Y,at,.06,mat.userData.h+.3,w+.4,style.plate)
-   sign(mat,off(wall,at,w,.136),NAME_Y,at,w,turn,mat.userData.h)
+   sign(mat,off(wall,at,w,.136),NAME_Y,at,w,turn,st.name==='Museum'?1.73:mat.userData.h)
   }
  }
  for(const {wall,ds,w,h,y,art} of p.frames){
@@ -700,8 +832,13 @@ export function furnish(route,st,p,style,s,kit,box,quad,sign,names){
   if(!here(q.ds))continue
   const at=st.s+q.ds
   if(q.type!=='map'){PARTS[q.type](q,at,box);continue}
+  if(style.tubes){
+   box(q.x,MAP.y,at,.48,MAP.h+.12,MAP.w+.12,0x2b2e31)
+   if(kit)for(const n of [-1,1])sign(kit.sheet,q.x+n*.25,MAP.y,at,MAP.w,n*Math.PI/2,MAP.h,false,cell(MAP_ART))
+   continue
+  }
   for(const d of [-1,1])box(q.x,TOP+.55,at+d*(MAP.w/2-.1),.07,1.1,.07,0x3a3d40)
   box(q.x,MAP.y,at,.06,MAP.h+.12,MAP.w+.12,0x2b2e31)
-  if(kit)for(const n of [-1,1])sign(kit.sheet,q.x+n*.035,MAP.y,at,MAP.w,n*Math.PI/2,MAP.h,false,cell(6))
+  if(kit)for(const n of [-1,1])sign(kit.sheet,q.x+n*.035,MAP.y,at,MAP.w,n*Math.PI/2,MAP.h,false,cell(MAP_ART))
  }
 }

@@ -3,6 +3,7 @@ import{bayAccess,bayClaim}from'./west_bay.js';
 import{hamiltonStation}from'./station_fronts_ham.js';
 // What makes each station itself. Positions are world (east, north) metres read off the baked map; dimensions are estimates.
 import{kipling}from'./kipling_terminal.js';import{Frame,builders,liftTower,STEEL,DARK,WOOD,CONC,PALE,GREEN,OLIVE,ORANGE,WHITE,BRICK,LAMP,HEAT,UV,pool}from'./station_kit.js';
+export const bramptonSouth=p=>(p.cz+p.oz+4713)*.96+(p.cx+p.ox+30894)*.27>0
 const GLS=[1,1,1];
 /** canopy: [from,to] as fractions of the platform, from the Union end. */
 const short=p=>!p.hi&&p.a1-p.a0<150;   // Mount Dennis has one short side platform beside its long ones
@@ -23,81 +24,111 @@ export function site(line,name){
     case'Bradford':return S([-.563,.826],()=>({shelter:'hip'}));
     case'Barrie South':return S([-.724,.690],()=>({shelterTrim:{stripe:GREEN},shelter:'hip'}));
     case'Allandale Waterfront':return S([-.988,.153],()=>({}));
-    case'Bloor':return S([-.57,.82],p=>p.hi?{canopy:[0,1],style:'up',lifts:[.15],liftH:6.6,liftC:DARK,stairs:[.6]}:{canopy:[0,.36],style:'go',stairs:[.14,.6]});
-    case'Mount Dennis':return S([-.82,.57],p=>({canopy:p.hi?[0,1]:short(p)?[0,1]:[.55,1],style:'md',lifts:short(p)?[]:p.hi?[.2]:[.9],liftH:6.4,liftC:WHITE,stairs:p.hi?[.6]:short(p)?[.5]:[.4,.78]}));
-    case'Weston':return S([-.82,.57],p=>({canopy:p.hi?[0,1]:[.42,.92],style:p.hi?'up':'go',lifts:p.hi?[.2]:[],stairs:p.hi?[.65]:[.3,.8]}));
+    case'Bloor':return S([-.57,.82],p=>p.hi?{canopy:[0,1],style:'up',lifts:[.15],liftH:6.6,liftC:DARK,stairs:[.6]}:{canopy:[0,.36],style:'bloor',waiting:true,stairs:[.14,.6],shelter:'bloor',shelterAt:[.421,.54,.703,.867],shelterTrim:{stripe:GREEN,frame:PALE}});
+    case'Mount Dennis':return S([-.82,.57],p=>({canopy:p.hi?[0,1]:short(p)?[0,1]:[.55,1],style:p.hi?'mdUp':'md',lifts:short(p)?[]:p.hi?[.2]:[.9],liftH:6.4,liftC:WHITE,stairs:p.hi?[.6]:short(p)?[.5]:[.4,.78]}));
+    case'Weston':return S([-.82,.57],p=>{
+      // Numbered 1/2 in the Aug 2026 view. The rear end is hidden, so
+      // estimate 10 bays on the island. Retain the separate UP roofs.
+      const cross=.568*(p.ox+p.cx)-.823*(p.oz+p.cz)
+      const island=!p.hi&&cross> -961&&cross< -946
+      return {canopy:p.hi?[0,1]:island?[.565,.83]:[.42,.92],style:island?'weston':'westonSide',glazed:!island,lifts:p.hi?[.2]:[],stairs:p.hi?[.65]:[.3,.8]}
+    });
     case'Pearson':return S([.7,-.71],()=>({hall:true}));
-    case'Exhibition':return S([-.96,-.29],p=>({canopy:[.22,.62],style:'go',stairs:[.7]}));
-    case'Mimico':return S([-.71,-.70],()=>({canopy:[.36,.64],style:'go',stairs:[.28,.7],maxW:6}));
+    // Dec 2025 and Oct 2026 views from the bridge and platforms 1 and 4.
+    // Estimate the spacing of the huts and short ramp cover.
+    case'Exhibition':return S([-.96,-.29],p=>{
+      const north=p.i===17
+      return {style:'exhibition',lifts:north?[.221]:[.27],liftH:3.43,liftC:[.48,.49,.5],stairs:north?[.18,.68]:[.21,.66],shelterAt:north?[.1,.39,.56,.83]:[.075,.43,.55,.79,.91],
+        shelterTrim:{frame:[.66,.67,.67],exhibition:true},ramp:north}
+    });
+    case'Mimico':return S([-.71,-.70],()=>({stairs:[.28,.7],mimico:true,shelterAt:[.22,.65],shelter:'smoke',shelterTrim:{stripe:GREEN,skirt:true}}));
     case'Long Branch':return S([-.82,-.57],()=>({stairs:[.5]})); // no canopies here, only glass shelters
     // roofs seen in photos (Wikimedia Commons, "<name> GO Station"); where they start and end is an estimate
-    case'Danforth':return S([.95,.32],p=>p.b1-p.b0>9?{canopy:[.14,.6],style:'black',maxW:5,stairs:[.3],stairRoof:'arch'}:{canopy:[.44,.62],style:'black',maxW:3}); // seen from the Main Street bridge, April 2026
-    case'Scarborough':return S([.43,.9],p=>beside(p,10146,8039)?{canopy:[.22,.74],style:'go'}:{}); // the platform with the building has shelters
-    case'Eglinton':return S([.76,.65],p=>beside(p,12018,10549)?{canopy:[.2,.7],style:'go'}:{});
-    case'Guildwood':return S([.97,.26],p=>({canopy:[.1,.6],style:'go',glazed:true}));
+    case'Danforth':return S([.95,.32],p=>p.i===1?{canopy:[.14,.6],style:'black',maxW:5,stairs:[.3],stairRoof:'arch'}:{canopy:[.415,.65],style:'black',maxW:3}); // seen from the Main Street bridge, April 2026
+    case'Scarborough':return S([.43,.9],p=>beside(p,10146,8039)
+      ?{canopy:[.35,.57],style:'scarborough',shelter:'smoke',shelterTrim:{stripe:ORANGE,handrail:true},shelterAt:[.24,.29,.64]}
+      :{shelter:'pale',shelterTrim:{frame:PALE},shelterAt:[.28,.39,.57,.68]});
+    case'Eglinton':return S([.76,.65],p=>({canopy:beside(p,12018,10549)?[.22,.63]:[.20,.705],style:'eglinton',waiting:true,lifts:[.30],liftH:5.15,liftC:DARK,shelter:'shed',shelterAt:[.12,.79]}));
+    case'Guildwood':return S([.97,.26],p=>p.a1-p.a0<310
+      ?{canopy:[.47,.54],style:'guildwood',shelterAt:[]}
+      :{canopy:[.28,.61],style:'guildwood',shelterAt:[.225],shelter:'pale',badge:true,shelterTrim:{frame:PALE,stripe:GREEN,lime:true}});
     // North and south tunnel entrances. Positions estimated along the curved platforms.
-    case'Agincourt':return S([-.29,.96],p=>({canopy:[.1,.86],style:'go',glazed:true,stairs:[.12,.88],lifts:[.16,.84],liftH:4.7,liftC:PALE}));
-    case'Kennedy':return S([-.3,.95],p=>({canopy:[.12,.88],style:'pale',glazed:true,...p.b1-p.b0>5?{stairs:[.08,.55],lifts:[.3],liftH:4.7,liftC:PALE}:{}})); // as rebuilt: photos of 2025 and 2026
+    case'Agincourt':return S([-.29,.96],p=>({canopy:[.1,.86],style:'agmil',glazed:true,stairs:[.12,.88],lifts:[.16,.84],liftH:4.7,liftC:PALE}));
+    case'Kennedy':return S([-.3,.95],p=>({canopy:[.12,.88],style:'kennedy',glazed:true,...p.b1-p.b0>5?{stairs:[.08,.55],lifts:[.3],liftH:4.7,liftC:PALE}:{}})); // as rebuilt: photos of 2025 and 2026
     case'Rouge Hill':return S([.56,.83],()=>({shelter:'arch'}));
     case'Etobicoke North':return S([-1,0],()=>({shelter:'pale'}));
     case'Kipling':return S([-.66,-.75],()=>({shelter:'hip'}));
     // the next ten from photos of 2025 and 2026 (Wikimedia Commons); lengths and tower places are estimates
-    case'Unionville':return S([.098,.995],()=>({canopy:[.14,.9],style:'pale',glazed:true,stairs:[.2,.84],lifts:[.24,.8],liftH:4.8,liftC:DARK}));
-    case'Centennial':return S([.936,.351],()=>({canopy:[.4,.73],style:'black',maxW:3.2,shelter:'pale'})); // the garage's overhang
+    case'Unionville':return S([.098,.995],()=>({canopy:[.14,.9],style:'unionville',glazed:true,stairs:[.2,.84],lifts:[.24,.8],liftH:4.8,liftC:DARK}));
+    case'Centennial':return S([.936,.351],()=>({canopy:[.4,.73],style:'black',maxW:3.2,shelter:'smoke',shelterTrim:{stripe:ORANGE}})); // the garage's overhang
     case'Markham':return S([.295,.955],()=>({shelter:'hip'}));
-    case'Pickering':return S([.84,.54],p=>(p.cx+p.ox-23865)*.54+(p.cz+p.oz+20762)*.84>30?{}:{canopy:[.08,.445],style:'go',glazed:true,stairs:[.13,.355,.43],lifts:[.395],liftH:4.7,liftC:PALE});
-    case'Ajax':return S([.96,.29],()=>({canopy:[.212,.89],style:'pale',maxW:7,glazed:true,stairs:[.44,.54,.73,.83],lifts:[.49,.78],liftH:4.7,liftC:PALE}));
-    case'Whitby':return S([.97,-.23],()=>({canopy:[.31,.8],style:'whitby',glazed:true,stairs:[.44,.66],lifts:[.62],liftH:4.7,liftC:PALE}));
-    case'Oriole':return S([-.496,.868],()=>({shelter:'arch',shelterAt:[.406,.544,.807,.934]}));
+    case'Pickering':return S([.84,.54],p=>(p.cx+p.ox-23865)*.54+(p.cz+p.oz+20762)*.84>30?{}:{pickering:true,style:'pickering',stairs:[.13,.355,.43],lifts:[.395],liftH:4.7,liftC:PALE});
+    case'Ajax':return S([.96,.29],()=>({canopy:[.212,.89],style:'ajax',maxW:7,shelterAt:[.068,.164],stairs:[.44,.54,.73,.83],lifts:[.49,.78],liftH:4.7,liftC:PALE}));
+    case'Whitby':return S([.97,-.23],()=>({canopy:[.31,.8],style:'whitby',glazed:true,shelter:'dixie',shelterTrim:{frame:PALE,stripe:ORANGE,lime:true},stairs:[.44,.66],lifts:[.62],liftH:4.7,liftC:PALE}));
+    case'Oriole':return S([-.496,.868],()=>({shelter:'smoke',shelterTrim:{stripe:ORANGE,handrail:true},shelterAt:[.406,.544,.807,.934]}));
     case'Old Cummer':return S([-.250,.968],()=>({shelterTrim:{frame:GREEN},shelterAt:[.08,.48,.718,.84]}));
     case'Langstaff':return S([-.535,.845],()=>({shelter:'arch'}));
     case'Richmond Hill':return S([-.196,.981],()=>({}));
-    case'Gormley':return S([-.281,.960],()=>({canopy:[.5,.702],style:'up',shelter:'hip'}));
+    case'Gormley':return S([-.281,.960],()=>({canopy:[.5,.702],maxW:4,style:'gormley',shelter:'hip'}));
     case'Bloomington':return S([.066,.998],()=>({canopy:[.15,.85],bay:bloomingtonBay}));
-    case'Oshawa':return S([.91,.42],p=>p.a1-p.a0>285?{shelter:'pale'}:{}); // not the two short VIA platforms
-    case'Mount Joy':return S([.087,.996],()=>({shelter:'pale'}));
-    case'Stouffville':return S([.048,.999],()=>({shelter:'arch'}));
-    case'Old Elm':return S([.382,.924],()=>({canopy:[.03,.98],style:'up',glazed:true,maxW:4.2}));
-    case'Malton':return S([-1,-.03],p=>p.a1-p.a0<100?{}:(p.cz+p.oz+6705)+.03*(p.cx+p.ox+20760)>0?{canopy:[.16,.73],style:'go',glazed:true,stairs:[.30,.44,.52],lifts:[.48],liftH:4.7,liftC:PALE}:{canopy:[.30,.87],style:'go',glazed:true,stairs:[.45,.59],lifts:[.63],liftH:4.7,liftC:PALE});
-    case'Bramalea':return S([-.96,-.27],()=>({canopy:[.08,.94],style:'pale',glazed:true,stairs:[.27,.49,.85],lifts:[.23],liftH:4.7,liftC:PALE}));
-    case'Brampton':return S([-.96,-.27],p=>(p.cz+p.oz+4713)*.96+(p.cx+p.ox+30894)*.27>0?{canopy:[.18,.90],style:'go',glazed:true,stairs:[.33,.84],lifts:[.29],liftH:4.7,liftC:PALE}:{shelter:'hip',stairs:[.39],lifts:[.29],liftH:4.7,liftC:PALE});
+    case'Oshawa':return S([.91,.42],p=>p.a1-p.a0>285?{shelter:'pale',shelterAt:[.38,.69],blackPoles:true}:{}); // not the two short VIA platforms
+    case'Mount Joy':return S([.087,.996],()=>({shelter:'pale',badge:true,shelterTrim:{frame:PALE}}));
+    case'Stouffville':return S([.048,.999],()=>({shelter:'smoke',shelterTrim:{stripe:ORANGE,handrail:true}}));
+    case'Old Elm':return S([.382,.924],()=>({canopy:[.03,.98],style:'elm',glazed:true,maxW:4.2}));
+    case'Malton':return S([-1,-.03],p=>p.a1-p.a0<100?{}:(p.cz+p.oz+6705)+.03*(p.cx+p.ox+20760)>0?{canopy:[.16,.73],style:'malton',glazed:true,stairs:[.30,.44,.52],lifts:[.48],liftH:4.7,liftC:PALE}:{canopy:[.30,.87],style:'malton',glazed:true,stairs:[.45,.59],lifts:[.63],liftH:4.7,liftC:PALE});
+    case'Bramalea':return S([-.96,-.27],()=>({canopy:[.08,.94],style:'bramalea',waiting:true,stairs:[.27,.49,.85],lifts:[.23],liftH:4.7,liftC:PALE}));
+    case'Brampton':return S([-.96,-.27],p=>bramptonSouth(p)?{canopy:[.18,.90],style:'brampton',glazed:true,stairs:[.33,.84],lifts:[.29],liftH:4.7,liftC:PALE}:{shelter:'arch',shelterAt:[.54],stairs:[.39],lifts:[.29],liftH:4.7,liftC:PALE});
     case'Mount Pleasant':return S([-.96,-.27],()=>({stairs:[.08,.75],lifts:[.04],liftH:4.7,liftC:PALE}));
     case'Georgetown':return S([-.963,-.270],()=>({shelter:'pale',stairs:[.61],stairRoof:'pale'}));
     case'Acton':return S([-.950,.311],()=>({shelterTrim:{stripe:ORANGE},shelter:'hip'}));
-    case'Guelph Central':return S([-.614,-.789],()=>({stairs:[.77],lifts:[.72],liftH:3.5,liftC:PALE}));
+    case'Guelph Central':return S([-.614,-.789],p=>{
+      const access={stairs:[.77],lifts:[.72],liftH:3.5,liftC:PALE}
+      // Signed distance across the two tracks. Only the new south deck has this roof.
+      if(.789*(p.cx+p.ox+69772)+.614*(p.cz+p.oz-11066)<8)return access
+      const canopy=[.43,.706],len=p.a1-p.a0
+      // A straight eave follows the track side of this flared deck.
+      const edge=p.span(p.a0+len*.68)
+      if(!edge)return access
+      const roofCentre=edge[1]-3.2
+      // Keep both rows free of benches, bins, readers and passengers.
+      for(let a=p.a0+len*canopy[0]+4;a<=p.a0+len*canopy[1]-3.5;a+=8){
+        for(const k of [-1,1])p.claim(a,roofCentre+1.5*k,.28,.28)
+      }
+      return {...access,canopy,roofCentre,maxW:4.7,style:'guelph',glazed:true}
+    });
     case'Kitchener':return S([-.908,-.419],()=>({shelter:'hip'}));
-    case'Dixie':return S([-.744,-.668],()=>({shelter:'hip'}));
-    case'Cooksville':return S([-.655,-.756],()=>({canopy:[.13,.87],style:'pale',glazed:true,stairs:[.27,.51,.73],lifts:[.48,.77],liftH:6.3,liftC:PALE}));
+    case'Dixie':return S([-.744,-.668],()=>({shelter:'dixie',blackPoles:true,shelterTrim:{frame:PALE,stripe:[.41,.73,.12],lime:true}}));
+    case'Cooksville':return S([-.655,-.756],()=>({canopies:[[.13,.4],[.51,.87]],style:'cooksville',glazed:true,stairs:[.27,.51,.73],lifts:[.48,.77],liftH:6.3,liftC:PALE}));
     case'Erindale':return S([-.963,.270],()=>({shelter:'hip',stairs:[.023,.235,.499,.54],stairRoof:'hip',lifts:[.28],liftH:6.3,liftC:PALE}));
-    case'Streetsville':return S([-.833,.553],()=>({shelter:'hip',stairs:[.262,.333,.76,.827],stairRoof:'hip'}));
+    case'Streetsville':return S([-.833,.553],()=>({shelter:'brown',stairs:[.262,.333,.76,.827],houses:true,shelterTrim:{stripe:GREEN},shelterAt:[.182,.50,.66]}));
     case'Meadowvale':return S([-.932,.363],()=>({canopy:[.12,.71],style:'black',glazed:true,stairs:[.30,.49,.55],lifts:[.52],liftH:4.7,liftC:DARK}));
-    case'Lisgar':return S([-.626,-.780],()=>({canopy:[.11,.53],style:'pale'}));
+    case'Lisgar':return S([-.626,-.780],()=>({canopy:[.11,.53],style:'lisgar',glazed:true}));
     case'Milton':return S([-.882,-.472],()=>({shelter:'hip'}));
     case'Port Credit':return S([-.620,-.784],p=>{
       if(p.a1-p.a0<180)return {};
       const b=.784*(p.cx+p.ox+16665.5)+.620*(p.cz+p.oz-9871);
-      return b>9?{canopies:[[.184,.335],[.459,.85]],style:'pale',glazed:true,stairs:[.493],lifts:[.458],liftH:5.2,liftC:PALE}
-        :{canopy:[.165,.528],style:'pale',glazed:true,stairs:[.196],lifts:[.165],liftH:5.2,liftC:PALE};
+      return b>9?{canopies:[[.184,.335],[.459,.85]],style:'credit',waiting:true,stairs:[.493],lifts:[.458],liftH:5.2,liftC:PALE}
+        :{canopy:[.165,.528],style:'credit',waiting:true,stairs:[.196],lifts:[.165],liftH:5.2,liftC:PALE};
     });
 
     case'Clarkson':return S([-.622,-.783],p=>{
       if(p.a1-p.a0<180)return {};
       const b=.783*(p.cx+p.ox+20483.7)+.622*(p.cz+p.oz-14703.8);
-      return b>13?{canopy:[.005,.661],style:'pale',glazed:true,stairs:[.014,.321,.591,.611],lifts:[.349],liftH:4.1,liftC:PALE}
-        :{canopy:[.238,.647],style:'pale',glazed:true,stairs:[.295,.574,.599],lifts:[.327],liftH:4.1,liftC:PALE};
+      return b>13?{canopy:[.19,.661],style:'clarkson',shelter:'block',shelterAt:[.092,.73],glazed:true,stairs:[.014,.321,.591,.611],lifts:[.349],liftH:5.12,liftC:PALE}
+        :{canopy:[.238,.647],style:'clarkson',shelter:'block',shelterAt:[.11,.73],glazed:true,stairs:[.295,.574,.599],lifts:[.327],liftH:5.12,liftC:PALE};
     });
     case'Oakville':return S([-.601,-.799],p=>{
       if(p.a1-p.a0<180)return {};
       const b=.799*(p.cx+p.ox+24331.8)+.601*(p.cz+p.oz-21071.3);
       if(b<1)return {shelter:'pale'};
-      if(b<13)return {shelter:'pale',stairs:[.26,.46],stairRoof:'pale'};
-      return {canopy:[.23,.76],style:'pale',glazed:true,shelter:'pale',stairs:[.22,.61],lifts:[.57],liftH:3.8,liftC:PALE};
+      if(b<13)return {canopy:[.22,.7],style:'oak',shelter:'pale',stairs:[.26,.46],stairRoof:'pale'};
+      return {canopy:[.23,.76],style:'oak',glazed:true,shelter:'pale',stairs:[.22,.61],lifts:[.57],liftH:3.8,liftC:PALE};
     });
     case'Bronte':return S([-.603,-.798],p=>{
       if(p.a1-p.a0<180)return {};
       const b=.798*(p.cx+p.ox+27551)+.603*(p.cz+p.oz-25325.9);
-      return b>13?{canopies:[[.02,.16],[.35,.68]],style:'pale',glazed:true,stairs:[.06,.54],lifts:[.50],liftH:3.8,liftC:PALE}
-        :{canopies:[[.14,.34],[.64,.85]],style:'pale',glazed:true,stairs:[.28,.80],lifts:[.24],liftH:3.8,liftC:PALE};
+      return b>13?{canopies:[[.02,.16],[.35,.68]],style:'bronte',waiting:true,stairs:[.06,.54],lifts:[.50],liftH:3.8,liftC:PALE}
+        :{canopies:[[.14,.34],[.64,.85]],style:'bronte',waiting:true,stairs:[.28,.80],lifts:[.24],liftH:3.8,liftC:PALE};
     });
     case'Appleby':return S([-.603,-.798],p=>{
       if(p.a1-p.a0<180)return {};
@@ -108,20 +139,24 @@ export function site(line,name){
       if(p.a1-p.a0<180)return {};
       const b=.646*(p.cx+p.ox+34551.6)+.763*(p.cz+p.oz-33716.1);
       return b<0?{canopy:[.65,.92],style:'pale',glazed:true,stairs:[.51,.82],stairRoof:'pale',lifts:[.56],liftH:3.9,liftC:PALE}
-        :{canopy:[.53,.90],style:'black',glazed:true,stairs:[.46,.82],lifts:[.50],liftH:3.9,liftC:PALE};
+        :{canopy:[.53,.90],style:'burlington',waiting:true,stairs:[.46,.82],lifts:[.50],liftH:3.9,liftC:PALE};
     });
     case'Aldershot':return S([-.763,-.647],p=>{
       if(p.a1-p.a0<180)return {};
       const b=.647*(p.cx+p.ox+38200.8)+.763*(p.cz+p.oz-36815.5);
-      return b<0?{canopy:[.05,.71],style:'black',glazed:true,stairs:[.14,.66],lifts:[.18],liftH:4,liftC:PALE}
-        :{canopy:[.15,.77],style:'black',glazed:true,stairs:[.28,.72],lifts:[.32],liftH:4,liftC:PALE};
+      return b<0?{canopy:[.05,.71],style:'aldershot',glazed:true,stairs:[.14,.66],lifts:[.18],liftH:5.1,liftC:DARK}
+        :{canopy:[.15,.77],style:'aldershot',glazed:true,stairs:[.28,.72],lifts:[.32],liftH:5.1,liftC:DARK};
     });
     case'Hamilton GO':return S([.950,-.313],p=>p.a1-p.a0<180?{}:{canopy:[.02,.74],style:'pale',glazed:true,stairs:[.20,.35],lifts:[.30],liftH:3.8,liftC:PALE});
 
 case'West Harbour':return S([.956,-.293],pf=>{
+    const start=pf?.used?.length
     bayClaim(pf)
+    // Roofed access wings and the transverse James Street hall.
+    if(start!=null)pf.accessRoofs=pf.used.slice(start)
+    if(pf?.accessRoofs?.length)pf.accessRoofs.push([pf.accessRoofs[0][0],0,3.85,Infinity])
     // The first north-side roof bay clears the landing at Bay Street.
-    return {canopy:[.33,.75],style:'black',glazed:true,maxW:4.2}
+    return {canopy:[.33,.75],style:'black',glazed:true,maxW:4.2,readerOffsets:[.72,-.72,0]}
   })
   case'Confederation':return S([.950,-.312],()=>({
     canopy:[.31,.71],style:'confederation',maxW:6,glazed:true,
@@ -129,7 +164,9 @@ case'West Harbour':return S([.956,-.293],pf=>{
   }))
   case'St. Catharines':return S([.978,-.210],()=>({}))
   case'Niagara Falls':return S([.999,-.032],()=>({shelterAt:[]}))
-    case'Milliken':return S([-.32,.95],p=>({canopy:[.14,.84],style:'go',glazed:true}));
+    // GO's station notice directs both services to the east platform.
+    // Furnish the west deck, keeping the same random sequence for the east.
+    case'Milliken':return S([-.32,.95],p=>({milliken:true,inactive:p.rec[4][0]===635495&&p.rec[4][1]===2000537,canopy:[.14,.84],style:'agmil',glazed:true}));
   }
   return null}
 /** local frame for something placed in the world; h = heading as (east, north) */
@@ -207,7 +244,16 @@ function footbridge(B,F,t0,t1,y,ground,o){const m=B.m,d=B.d,L=t1-t0,c=(t0+t1)/2,
     wall(a,t1);
     F.box(m,c,s*W/2,y+.02,L,.5,.14,o.edge);
     F.box(m,c,s*W/2,y+3.05,L,.18,.14,fr);
-    for(let t=t0;t<=t1+.1;t+=L/Math.round(L/3.6))if(openings.every(x=>Math.abs(x-t)>1.25))F.box(m,t,s*W/2,y+1.75,.12,2.7,.12,fr);
+    // Pale steel web on the temporary Exhibition bridge. Reverse the
+    // diagonals across the rail span and keep them outside the glazing.
+    const count=Math.round(L/(o.truss?2.9:3.6)),pitch=L/count
+    if(o.truss)for(let i=0;i<count;i++){
+      const x=t0+i*pitch,h=i<10?2.96:.44
+      const p=(u,v)=>F.P(x+u,s*(W/2+.044),y+v)
+      const web=[p(-.115,h),p(.115,h),p(pitch+.115,3.4-h),p(pitch-.115,3.4-h)]
+      m.quad(...web,fr);m.quad(...web.reverse(),fr)
+    }
+    for(let t=t0;t<=t1+.1;t+=pitch)if(openings.every(x=>Math.abs(x-t)>1.25))F.box(m,t,s*W/2,y+1.75,.12,2.7,.12,fr);
   }
   F.box(m,c,0,y+3.25,L+.4,.2,W+.6,o.roof);F.box(B.lamps,c,0,y+3.13,L-2,.03,.18,LAMP);
   for(const t of o.southLanding?[t1]:[t0,t1]){const s=t===t0?-1:1;liftTower(B,F,t+s*1.6,0,ground,y-ground+3.6,fr,3.2);flight(B,new Frame(-F.ax*s,-F.az*s,...F.W(t+s*((y-ground)*1.55+4.6),3.1)),0,0,ground,y+.3,1.9);F.box(m,t+s*2,2.3,y+.2,4,.3,3,o.deck)}}
@@ -219,7 +265,7 @@ function exhibitionBridge(B,ctx,g){
   const south=ctx.pfs.reduce((p,q)=>!p||q.cz>p.cz?q:p,null)
   const top=south?.top??g+1.25
   const a=10.3,end=3.8
-  footbridge(B,F,a+1.6,84,y,g,{southLanding:true,frame:PALE,deck:[.40,.41,.42],edge:[.55,.56,.57],roof:WHITE})
+  footbridge(B,F,a+1.6,84,y,g,{southLanding:true,truss:true,frame:[.13,.185,.152],deck:[.35,.38,.37],edge:[.20,.235,.217],roof:[.29,.34,.31]})
   liftTower(B,F,a,0,top,y-top+3.6,PALE,3.2)
   // The stairs climb toward the lift along the west side of the landing.
   const rise=y+.4-top,run=.29*Math.round(rise/.19)+1.4
@@ -275,7 +321,7 @@ function windows(B,F,y,L,W,H,rows,c){for(let r=0;r<rows;r++){const yy=y+2+r*(H-2
 const ruthTowers=[-27.97,-7.74];
 const ruthFrame=(ox,oz)=>new Frame(-.99268079,.12076772,-9464.35056-ox,-21475.98123-oz);
 function rutherfordPlatform(p){
-  const cfg={canopy:[.08,.92],style:'pale',glazed:true};
+  const cfg={canopy:[.08,.92],style:'rutherford',glazed:true};
   if(p.gone||p.hi)return cfg;
   const F=ruthFrame(p.ox,p.oz),{ax,az}=p.F;
   for(const u of ruthTowers){
@@ -346,9 +392,8 @@ export function landmarksOf(line,name,B,ctx){const g=ctx.z0-1; // the ground bes
     const F=place(ctx,-10590,6150,[.57,.82]);const portals=drops(B,F,-22,27,g+7.9,ctx,DARK,true);footbridge(B,F,-25,30,g+7.9,g,{frame:DARK,deck:CONC,edge:[.30,.14,.06],roof:PALE,portals})}
   else if(name==='Exhibition'){ // the temporary footbridge of 2024 and the Ontario Line works beside it
     exhibitionBridge(B,ctx,g)
-    const W=place(ctx,-2900,-810,[.96,.29]);for(let a=-36;a<36;a+=2.4){W.box(B.m,a,0,g+1.2,2.34,2.4,.12,(a/2.4&1)?[.75,.30,.03]:[.62,.62,.60]);W.box(B.d,a,.2,g+1.2,.08,2.6,.08,DARK)}
-    const C=place(ctx,-2832,-806,[.96,.29]),Y=[.85,.55,.03];for(const i of[-.9,.9])for(const j of[-.9,.9])C.box(B.m,i,j,g+17,.22,34,.22,Y);for(let y=2;y<34;y+=2)for(const s of[-.9,.9]){C.box(B.d,0,s,g+y,1.8,.1,.1,Y);C.box(B.d,s,0,g+y,.1,.1,1.8,Y)}
-    C.box(B.m,0,0,g+34.6,2.4,1.6,2.4,WHITE);for(const s of[-.5,.5])C.box(B.m,11,s,g+35.6,40,.22,.18,Y);for(let a=-8;a<31;a+=2)C.box(B.d,a,0,g+36,.12,.9,1.1,Y);C.box(B.m,11,0,g+36.45,40,.18,.18,Y);C.box(B.m,-7,0,g+35.2,3,1.4,1.8,CONC);C.box(B.d,26,0,g+28,.05,15,.05,DARK);C.box(B.lamps,30,0,g+36.5,.3,.3,.3,HEAT)}
+    const W=place(ctx,-2900,-810,[.96,.29])
+    W.box(B.m,0,0,g+1.2,72,2.4,.12,[.07,.36,.55])}
   else if(name==='Long Branch'){ // the new stair and lift shafts going up behind hoarding (2026)
     for(const[e,n]of[[-13150,-5736],[-13163,-5744]]){const C=place(ctx,e,n,[.82,.57]);C.box(B.m,0,0,g+3.6,3.2,7.2,3.2,CONC);C.box(B.m,0,0,g+7.4,2.6,.4,2.6,[.3,.3,.3]);for(const i of[-2,2])for(const j of[-2,2])C.box(B.d,i,j,g+4,.08,8,.08,[.6,.6,.62]);for(const y of[2,4,6,8])for(const s of[-2,2]){C.box(B.d,0,s,g+y,4,.06,.06,[.6,.6,.62]);C.box(B.d,s,0,g+y,.06,.06,4,[.6,.6,.62])}}
     const H=place(ctx,-13156,-5732,[.82,.57]);for(let a=-14;a<14;a+=2.4)H.box(B.m,a,0,g+1.1,2.34,2.2,.1,(a/2.4&1)?[.75,.30,.03]:[.62,.62,.60])}}

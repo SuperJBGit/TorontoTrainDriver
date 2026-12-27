@@ -6,6 +6,7 @@ import {addBuilding,TREES,treeMat,leafMat} from '../world.js'
 import {samples} from './warm.js'
 import {U,buildMat,snowy,grain} from '../materials.js'
 import {streetScene} from './street.js'
+import {grass} from './light.js'
 export {prepare} from './street.js'
 import {stands,shown} from './stands.js'
 import {nearestTram,doorOpening} from './finchmeet.js'
@@ -17,7 +18,7 @@ import {carShape,PAINT} from '../road_cars.js'
 
 export function avenue(scene,camera,data,signal,routes){
  camera.near=.2;camera.far=900;camera.updateProjectionMatrix()
- const street=streetScene(T,{U,MB,addBuilding,buildMat,snowy:(m,k,key)=>key==='street'?grain(snowy(m,k,key)):snowy(m,k,key),canvasTex,TREES,treeMat,leafMat},scene,camera,data,data.out,signal)
+ const street=streetScene(T,{U,MB,addBuilding,buildMat,snowy:(m,k,key)=>key==='street'?grain(snowy(m,k,key),grass):snowy(m,k,key),canvasTex,TREES,treeMat,leafMat},scene,camera,data,data.out,signal)
  const show=samples(scene),box=new MB(1);addBuilding(box,[0,60,0,[0,0,60,0,60,60,0,60]])
  for(const kind of street.kinds)show(...kind)
  show(box.geo(),buildMat,{shade:true})

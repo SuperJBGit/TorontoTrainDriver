@@ -29,6 +29,8 @@ export function profile(data,dir){
   return [p.x+x*r.x,p.y+y,p.z+x*r.z]
  }
  const stops=data.stops.map((st,i)=>({...st,index:i,s:st.s[dir],side:st.doors[dir],
+  // Davisville's narrower west platform faces a third, non-service track.
+  ...(st.look==='davisville'?{widths:dir?[5.5,5.9]:[5.9,5.5]}:{}),
   // Union: an island for one direction, a platform of its own for the other (tools/bake_subway.py)
   platform:st.divided&&st.doors[dir]==='right'?'side':st.platform}))
  if(dir)stops.reverse()

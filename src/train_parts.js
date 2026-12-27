@@ -119,7 +119,7 @@ const PATCH=(m,key,glass,box)=>{m.onBeforeCompile=s=>{s.uniforms.uSn=U.snow;s.un
  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.78,.81,.86),uSn*smoothstep(.42,.8,vUp+n*.18)*.93);}`)
    .replace('#include <roughnessmap_fragment>',glass?'#include <roughnessmap_fragment>':'#include <roughnessmap_fragment>\nif(uRich>1.5)roughnessFactor*=.62;roughnessFactor=mix(roughnessFactor*(1.-uW*.6),.9,uSn*smoothstep(.42,.8,vUp));')
    .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>\n{float fr=pow(1.-clamp(abs(dot(normal,normalize(vViewPosition))),0.,1.),3.);vec3 sk=uSky*(1.-uN*.7);
- ${glass?'float up=clamp(.5+inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix).y*1.6,0.,1.);totalEmissiveRadiance+=sk*(.03+.5*fr)*(.25+.75*up);if(diffuseColor.a<.6)totalEmissiveRadiance+=vec3(.20,.13,.055)*uN;diffuseColor.a=clamp(diffuseColor.a+fr*.5,0.,1.);':`totalEmissiveRadiance+=sk*fr*(.05+uW*.3);
+ ${glass?'float up=clamp(.5+inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix).y*1.6,0.,1.);if(diffuseColor.a>=.6)totalEmissiveRadiance=vec3(0.);totalEmissiveRadiance+=sk*(.03+.5*fr)*(.25+.75*up);if(diffuseColor.a<.6)totalEmissiveRadiance+=vec3(.20,.13,.055)*uN;diffuseColor.a=clamp(diffuseColor.a+fr*.5,0.,1.);':`totalEmissiveRadiance+=sk*fr*(.05+uW*.3);
  if(uRich>1.5){vec3 r=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);r.y+=(tn(vTp.zy*vec2(.8,1.1))-.5)*.05;   // High: the sky above the mirrored horizon, along the side
   totalEmissiveRadiance+=skyAt(r,sk)*smoothstep(-.01,.045,r.y)*smoothstep(1.1,.15,r.y)*(.045+.4*fr)*(1.-.6*uW)*(1.-uSn*smoothstep(.42,.8,vUp));}`}}`)};m.customProgramCacheKey=()=>key;return m};
 export const paintMat=(map,em)=>PATCH(new THREE.MeshStandardMaterial({map,vertexColors:true,roughness:.4,metalness:.22,emissiveMap:em,emissive:0xffffff,emissiveIntensity:0}),'tpaint');
@@ -135,11 +135,15 @@ if(sg.a>.5)diffuseColor.rgb=sg.rgb;
 #include <roughnessmap_fragment>`).replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=emissive*sg.rgb*sg.a;')};
   m.userData.to=to;set.set(t,m);return m};to.night=v=>{lit=v;for(const m of set.values())m.emissiveIntensity=v};return to}
 export const glassMat=PATCH(new THREE.MeshStandardMaterial({vertexColors:true,transparent:true,depthWrite:false,roughness:.08,metalness:.3}),'tglass',true);
+// Keep cab windscreens and UP windows on their original lighting.
+const saloonGlass=PATCH(glassMat.clone(),'go-saloon',true);
+saloonGlass.emissive.setRGB(1,.65,.30);
+const yardEnds=new WeakMap();
 export const insideMat=new THREE.MeshBasicMaterial({vertexColors:true});
 const lampW=new THREE.MeshBasicMaterial({vertexColors:true,fog:false}),lampR=new THREE.MeshBasicMaterial({vertexColors:true}),lampOff=new THREE.MeshLambertMaterial({vertexColors:true,color:0x777777});
 const glowTex=()=>canvasTex(64,64,g=>{const r=g.createRadialGradient(32,32,0,32,32,32);r.addColorStop(0,'rgba(255,250,230,1)');r.addColorStop(.18,'rgba(255,240,200,.55)');r.addColorStop(1,'rgba(255,230,180,0)');g.fillStyle=r;g.fillRect(0,0,64,64)});
 let glowM=null,night=0;const glow=()=>glowM??=new THREE.PointsMaterial({size:1.05,map:glowTex(),blending:THREE.AdditiveBlending,depthWrite:false,transparent:true,fog:false,opacity:Math.min(.85,night*1.1)});
-export function partsNight(v){night=v;insideMat.color.setRGB(1,.86+(1-v)*.14,.66+(1-v)*.34).multiplyScalar(.2+v*.8);if(glowM)glowM.opacity=Math.min(.85,v*1.1)}
+export function partsNight(v){night=v;saloonGlass.emissiveIntensity=v*1.42;insideMat.color.setRGB(1,.86+(1-v)*.14,.66+(1-v)*.34).multiplyScalar(.2+v*.8);if(glowM)glowM.opacity=Math.min(.85,v*1.1)}
 partsNight(0);
 // ---------- numbers
 let digits=null;const digitMat=()=>digits??=new THREE.MeshLambertMaterial({map:canvasTex(320,48,g=>{g.font='bold 44px Arial';g.textAlign='center';g.fillStyle='#fff';for(let i=0;i<10;i++)g.fillText(i,i*32+16,40)}),alphaTest:.5,vertexColors:true});
@@ -155,7 +159,7 @@ export function carGroup(key,mat,build,{number,spots,lamps,type,cab}={}){
   let c=cache.get(key);if(!c){c=[0,1,2].map(lv=>{const b=build(lv),o={wheels:b.wheels,tris:0};for(const k of['body','glass','inside','gear'])if(b[k]?.i.length){o[k]=b[k].geo();o.tris+=b[k].tris}if(b.gear?.truck){o.truck=b.gear.truck.geo();o.tris+=2*b.gear.truck.tris}if(o.wheels)o.tris+=wheelGeo(o.wheels.r).index.count/3*o.wheels.z.length;return o});cache.set(key,c)}
   const G=new THREE.Group(),lod=new THREE.LOD(),lv=[],num=number&&numberGeo(number,spots);let wheels=null,wz,wr,trucks;
   c.forEach((o,i)=>{const L=new THREE.Group(),b=new THREE.Group(),run=new THREE.Group(),add=(p,g,m,sh)=>{const x=new THREE.Mesh(g,m);x.castShadow=!!sh;p.add(x);return x};
-    add(b,o.body,mat,true);if(o.glass)add(b,o.glass,glassMat);if(o.inside)add(b,o.inside,insideMat);if(num&&i<2)add(b,num,digitMat());
+    add(b,o.body,mat,true);if(o.glass)add(b,o.glass,key.startsWith("go-")&&type!=="loco"?saloonGlass:glassMat);if(o.inside)add(b,o.inside,insideMat);if(num&&i<2)add(b,num,digitMat());
     if(o.gear)add(run,o.gear,mat,true);
     if(o.truck){
       trucks=new THREE.InstancedMesh(o.truck,mat,2);trucks.castShadow=true;
@@ -167,13 +171,34 @@ export function carGroup(key,mat,build,{number,spots,lamps,type,cab}={}){
     L.add(b,run);lv[i]={b,run};lod.addLevel(L,FAR[i],i?.05:0)});
   G.add(lod);let lamp=null;
   if(lamps){lamp=new THREE.Group();const mesh=a=>{const k=new Kit();for(const q of a){const[x,y,z]=q.p,d=q.d??-1,r=q.r??.09;for(let i=0;i<8;i++){const t=i/8*6.2832,u=(i+1)/8*6.2832,P=(a,e,f)=>[x+Math.cos(a)*e,y+Math.sin(a)*e,z+d*f];k.poly([[x,y,z+d*.05],P(t,r,.035),P(u,r,.035)],[0,0,d],q.c);k.poly([P(t,r,.035),P(u,r,.035),P(u,r*1.3,-.06),P(t,r*1.3,-.06)],[Math.cos(t),Math.sin(t),d],[.08,.08,.08])}}return k.geo()};
-    const w=new THREE.Mesh(mesh(lamps.white),lampOff),rd=new THREE.Mesh(mesh(lamps.red),lampOff),gl=new THREE.Points(new THREE.BufferGeometry().setAttribute('position',new THREE.Float32BufferAttribute(lamps.white.flatMap(q=>[q.p[0],q.p[1],q.p[2]+(q.d??-1)*.16]),3)),glow());gl.visible=false;lamp.add(w,rd,gl);G.add(lamp);lamp.userData={w,rd,gl}}
-  G.userData={type,cab,shell:[...G.children],lod,lv,lamp:lamp?.userData,wheels,wz,wr,trucks,tris:c.map(o=>o.tris)};return G}
+    const w=new THREE.Mesh(mesh(lamps.white),lampOff),rd=new THREE.Mesh(mesh(lamps.red),lampOff),gl=new THREE.Points(new THREE.BufferGeometry().setAttribute('position',new THREE.Float32BufferAttribute(lamps.white.flatMap(q=>[q.p[0],q.p[1],q.p[2]+(q.d??-1)*.16]),3)),glow());gl.visible=false;lamp.add(w,rd,gl);G.add(lamp);lamp.userData={w,rd,gl};
+    if(key.startsWith('go-')){lamp.userData.go=lamps;yardEnds.set(c[2].body,lamps)}}
+  G.userData={type,cab,shell:[...G.children],lod,lv,lamp:lamp?.userData,wheels,wz,wr,trucks,tris:c.map(o=>o.tris)};
+  if(wheels){
+    // The renderer picks the LOD after Consist.place. On a return from
+    // a hidden cab or distant shot, use this frame's curve immediately.
+    const u=G.userData,pose=new THREE.Matrix4(),origin=new THREE.Vector3(),update=lod.update;
+    let pending=null,distance,flip,station;
+    u.placeGear=(s,f,path,mid,basis)=>{
+      if(lod.visible&&lod.getCurrentLevel()===0){
+        pending=null;runningGear(G.position,u,s,f,path,mid,basis);
+      }else{
+        pending=path;distance=s;flip=f;station=mid;pose.copy(basis);origin.copy(G.position);
+      }
+    };
+    lod.update=function(camera){
+      update.call(this,camera);
+      if(pending&&this.visible&&this.getCurrentLevel()===0){
+        runningGear(origin,u,distance,flip,pending,station,pose);pending=null;
+      }
+    };
+  }
+  return G}
 // The run group cancels body roll. Work in that unrolled frame, even
 // when the train has reversed and local +Z points along the route.
 const axleA=new THREE.Vector3(),axleB=new THREE.Vector3(),truckPose=new THREE.Matrix4();
 const inverse=new THREE.Matrix4(),reverse=new THREE.Matrix4().makeRotationY(Math.PI);
-function runningGear(c,u,s,f,path,mid,basis){
+function runningGear(origin,u,s,f,path,mid,basis){
   inverse.copy(basis).transpose();
   if(f<0)inverse.premultiply(reverse);
   const angle=-f*(s/u.wr)%6.2832;
@@ -181,7 +206,7 @@ function runningGear(c,u,s,f,path,mid,basis){
     const j=i*2,a=u.wz[j],b=u.wz[j+1],half=(b-a)*.5;
     path.at(mid-f*a,axleA);path.at(mid-f*b,axleB);
     truckPose.lookAt(axleB,axleA,THREE.Object3D.DEFAULT_UP);
-    truckPose.setPosition(axleA.add(axleB).multiplyScalar(.5).sub(c.position)).premultiply(inverse);
+    truckPose.setPosition(axleA.add(axleB).multiplyScalar(.5).sub(origin)).premultiply(inverse);
     u.trucks.setMatrixAt(i,truckPose);
     for(let k=0;k<2;k++){
       M4.makeRotationX(angle).setPosition(0,u.wr,k?half:-half).premultiply(truckPose);
@@ -193,5 +218,90 @@ function runningGear(c,u,s,f,path,mid,basis){
 /** per frame: turn the wheels, keep the bogies flat while the body leans and bounces, light the right lamps. roll is what the car group was rolled by, s the distance run */
 export function carMotion(c,s,i,roll,sway,lead,path,mid,basis){const u=c.userData;if(!u.lv)return;const k=Math.min(1,Math.abs(sway)),f=u.flip?-1:1,dy=(Math.sin(s*.83+i*1.7)*.004+Math.sin(s*2.1+i*3.1)*.002)*k,pitch=Math.sin(s*.47+i*2.3)*.0006*k;
   for(let j=0;j<3;j++){const l=u.lv[j];l.b.position.y=dy;l.b.rotation.x=pitch;l.run.rotation.z=-roll}
-  if(u.wheels&&u.lod.visible&&u.lod.getCurrentLevel()===0)runningGear(c,u,s,f,path,mid,basis);
-  if(u.lamp){const{w,rd,gl}=u.lamp;w.material=lead?lampW:lampOff;rd.material=lead?lampOff:lampR;gl.visible=lead&&night>0}}
+  u.placeGear?.(s,f,path,mid,basis);
+  if(u.lamp){const{w,rd,gl}=u.lamp;w.material=lead?lampW:lampOff;rd.material=lead?lampOff:lampR;if(u.lamp.go){u.lamp.path=path;u.lamp.s=s}else gl.visible=lead&&night>0}}
+
+// One depth-tested halo batch for every GO consist, including parked yard
+// vehicles, and a single strip batch following the opposing rails at night.
+const trainBatches=new WeakMap();
+function trainBatch(root){
+  const batch=(size,points)=>{
+    const g=new THREE.BufferGeometry(),buf=(name,n)=>g.setAttribute(name,new THREE.BufferAttribute(new Float32Array(size*n),n).setUsage(THREE.DynamicDrawUsage));
+    buf('position',3);buf(points?'color':'uv',points?3:2);
+    const props={transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,toneMapped:false};
+    const obj=points?new THREE.Points(g,new THREE.PointsMaterial({...props,blending:THREE.NormalBlending,size:1,map:glow().map,vertexColors:true})):
+      new THREE.Mesh(g,new THREE.MeshBasicMaterial({...props,map:glow().map,side:THREE.DoubleSide}));
+    obj.material.forceSinglePass=true;obj.frustumCulled=false;obj.renderOrder=2;root.add(obj);return obj;
+  };
+  const lights=batch(512,true),pool=batch(16*6*6,false);
+  // Convert halo diameter in metres to pixels at the actual field of view.
+  // Both the soft skirt and the hot centre use the existing point texture.
+  const width=new THREE.BufferAttribute(new Float32Array(512),1).setUsage(THREE.DynamicDrawUsage);
+  lights.geometry.setAttribute('haloWidth',width);
+  lights.material.onBeforeCompile=shader=>{
+    shader.vertexShader='attribute float haloWidth;\n'+shader.vertexShader.replace('#include <logdepthbuf_vertex>',
+      'gl_PointSize *= haloWidth * projectionMatrix[1][1];\n#include <logdepthbuf_vertex>');
+  };
+  const P=new THREE.Vector3(),D=new THREE.Vector3(),V=new THREE.Vector3(),M=new THREE.Matrix4();
+  const finish=(o,n,a)=>{o.visible=n>0;o.geometry.setDrawRange(0,n);o.material.opacity=a;
+    if(n)for(const att of Object.values(o.geometry.attributes))att.needsUpdate=true};
+  const h=lights.geometry.attributes,r=pool.geometry.attributes;
+  let n,m;
+  function end(matrix,lamps,head,cam){
+    P.setFromMatrixPosition(matrix);D.setFromMatrixColumn(matrix,2);
+    V.subVectors(P,cam.position);
+    const d=V.length(),face=V.dot(D)+lamps.white[0].p[2];
+    if(face<=0||d>950)return;
+    const a=Math.min(1,face*3/d,(950-d)/240);
+    const diameter=1.1+2*Math.max(0,Math.min(1,(face-45)/255));
+    for(const q of head?lamps.white:lamps.red){
+      if(n+2>h.position.count)return;
+      P.fromArray(q.p);
+      // The paired central lenses read as one headlight flanked by ditch lights.
+      if(head&&Math.abs(P.x)<.3){if(P.x<0)continue;P.x=0}
+      P.z-=.2;P.applyMatrix4(matrix);
+      h.position.setXYZ(n,P.x,P.y,P.z);
+      width.setX(n,head?diameter:1.43);
+      h.color.setXYZ(n++,a*(head?2.2:2.5),a*(head?1.35:.012),a*(head?.85:.003));
+      if(head){
+        h.position.setXYZ(n,P.x,P.y,P.z);
+        width.setX(n,diameter*.43);
+        h.color.setXYZ(n++,a*6,a*4.6,a*3.6);
+      }
+    }
+  }
+  function yard(o,cam){
+    const lamps=yardEnds.get(o.geometry);
+    if(lamps&&o.visible)for(let i=0;i<o.count;i++){o.getMatrixAt(i,M);end(M,lamps,false,cam)}
+  }
+  // Truncate at the end of the line. The player already has a spotlight.
+  function beam(path,s){
+    if(m+36>r.position.count||s+1>=path.len)return;
+    const at=(i,k)=>{
+      const d=.65+i*4,x=Math.min(path.len,s+d),width=1.18+.083*d;
+      path.at(x,P);path.dir(x,D);
+      r.position.setXYZ(m,P.x-k*D.z*width,P.y+.055,P.z+k*D.x*width);
+      r.uv.setXY(m++,(k+1)*.5,i/6);
+    };
+    for(let j=0;j<6;j++){at(j,-1);at(j,1);at(j+1,1);at(j,-1);at(j+1,1);at(j+1,-1)}
+  }
+  return (cam,q,me)=>{
+    n=m=0;
+    if(night>0)for(const c of root.children){
+      if(!c.visible)continue;
+      const l=c.userData.lamp;
+      if(l?.go&&l.w.parent.visible&&l.path){
+        const head=l.w.material===lampW;
+        M.compose(c.position,c.quaternion,c.scale);end(M,l.go,head,cam);
+        if(q&&head&&c!==me?.cars[0]&&cam.position.distanceToSquared(c.position)<450**2)beam(l.path,l.s);
+      }else if(c.isInstancedMesh)yard(c,cam);
+      else if(c.userData.approach?.trains)for(const o of c.userData.approach.trains)yard(o,cam);
+    }
+    finish(lights,n,Math.min(1,night*1.25));finish(pool,m,night*.68);
+  };
+}
+export function trainLights(root,cam,q,me){
+  let update=trainBatches.get(root);
+  if(!update){if(!night)return;trainBatches.set(root,update=trainBatch(root))}
+  update(cam,q,me);
+}

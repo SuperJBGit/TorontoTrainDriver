@@ -1,3 +1,4 @@
+import {glass} from '../rainglass.js'
 import {amb,cabLight,facing,inside,sun} from './light.js'
 import * as T from 'three'
 import {MB} from '../util.js'
@@ -14,11 +15,13 @@ export function desk(scene,camera,signal,data){
   const l=Math.hypot(x2-x1,y2-y1),a=-(y2-y1)/l*d*.5,b=(x2-x1)/l*d*.5
   m.quad([x1+a,y1+b,z],[x1-a,y1-b,z],[x2-a,y2-b,z],[x2+a,y2+b,z],col)
  }
+ const arms=[]
  // Columns, rubber gaskets, sun shade and the wiper arms.
  for(const sign of [-1,1]){
   box(sign*1.035,0,-.98,.164,1.71,.198,rim)
   box(sign*.943,0,-.922,.034,1.56,.065,black)
   box(sign*.997,0,-.87,.04,1.53,.022,steel)
+  arms.push([sign,m.p.length/3])
   strut(sign*.93,-.42,sign*.715,-.205,-1.013,.018,black)
   strut(sign*.85,-.42,sign*.704,-.218,-1.014,.012,black)
   strut(sign*.88,-.282,sign*.528,-.17,-1.01,.017,black)
@@ -87,6 +90,28 @@ export function desk(scene,camera,signal,data){
  mat.color=amb
  const turn=new T.Matrix4()
  const shell=new T.Mesh(facing(m.geo()),mat);shell.renderOrder=-1;shell.onBeforeRender=()=>{if(sun.on.value)inside.value.copy(sun.to.value).transformDirection(turn.copy(shell.matrixWorld).invert())}
+ // Rotate the original three struts per side in their existing mesh.
+ if((data?.out||data?.kit)&&data.sky?.wx){
+  const pane=glass(group,-1.021,true),q=scene.userData.quality
+  const xyz=shell.geometry.attributes.position,rest=xyz.array.slice()
+  let phase=0,prev=0
+  scene.userData.precipitation=(wx,dt,night,covered)=>{
+   if(!group.visible)return
+   if(q&&!covered)phase=(phase+dt*(wx===1?4.6:2.8))%(Math.PI*2)
+   else if(phase)phase=phase+dt*3>Math.PI*2?0:phase+dt*3
+   const angle=.45*(1-Math.cos(phase))
+   if(prev!==angle){
+    const c=Math.cos(angle),s=Math.sin(angle)
+    for(const [sign,k]of arms)for(let i=k;i<k+12;i++){
+     const x=.93-sign*rest[3*i],y=rest[3*i+1]+.42
+     xyz.setXY(i,sign*(.93-x*c+y*s),-.42+x*s+y*c)
+    }
+    xyz.needsUpdate=true;prev=angle
+   }
+   pane.tick(q,wx,dt,angle,night,.925,covered)
+  }
+  signal.addEventListener('abort',()=>{delete scene.userData.precipitation},{once:true})
+ }
  group.add(shell)   // drawn first: what it hides is then never worked out
  // The screen's housing, and the T1's switches beside it, go with the screen: alone they only hide the track.
  const casing=new MB()

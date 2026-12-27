@@ -83,8 +83,15 @@ export function waitingArea(i,side,s,ds,box,sign,materials){
 
 // Both service doors face the passenger platform. Out points away
 // from the station centre, independently of the train's direction.
-export function platformEnd(side,z,out,box){
- box(side*5.59,2.61,z,5.84,5.74,.09,0x656e73)
+export function platformEnd(side,z,out,box,bayview=false){
+ if(bayview){
+  // Junction walls are at +2.78 and -13.02, with tracks 10.24 m apart.
+  // Return the concrete over both outer jambs and across the lintel.
+  for(const x of [2.65,-12.89])box(x,2.12,z,.8,5.2,.09,0x343a40)
+  box(.19,5.04,z,5.72,.64,.09,0x343a40)
+  box(-10.9,5.04,z,4.78,.64,.09,0x343a40)
+ }
+ box(side*5.59,2.61,z,5.84,5.74,.09,bayview?0x343a40:0x656e73)
  box(side*5.59,3.18,z-out*.06,5.84,.85,.08,0x181818)
  box(side*5.5,2.15,z-out*.1,1.24,2.22,.1,0x32393f)
 }

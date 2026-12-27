@@ -28,15 +28,17 @@ const LOOKS={
  glazed:{wall:METAL,foot:CONC,roof:METAL,band:GREY,glass:.9,from:.5,to:3.1},
  modern:{wall:GREY,foot:CONC,roof:METAL,band:METAL,line:GREEN,glass:.85,from:.5,to:4.4},
  hipped:{wall:BROWN,foot:CONC,roof:BEIGE,band:[.25,.17,.11],glass:.5,from:.8,to:2.3},
- wedge:{wall:GREY,foot:CONC,roof:METAL,band:METAL,glass:.5,from:.8,to:2.5}};
+ wedge:{wall:[.38,.276,.19],foot:CONC,roof:METAL,band:[.102,.092,.084],glass:.69,from:.4,to:2.72,ribs:.28}};
 import{rhFront}from'./station_fronts_rh.js';
 /** draw one, about (ox,oz). named: this stop's own signs can be put up */
 export function house(B,h,ox,oz,named){
+ // Houses are the last opaque geometry appended to this station.
+ B.m.houseStart??={index:B.m.i.length,pos:B.m.p.length}
  barrieFront(B,h,ox,oz,Frame);
- const K=LOOKS[h.look],m=B.m;let P=h.p.map(([e,n])=>[e-ox,-n-oz]);
+ const K=h.stop==='Whitby'?{...LOOKS.hipped,roof:[.48,.49,.475],band:[.48,.5,.49]}:h.stop==='Mimico'?{...LOOKS.hipped,band:WHITE,roof:[.71,.7,.62],glass:.77}:h.stop==='Danforth'&&h.look==='vault'?{...LOOKS.vault,roof:[.42,.335,.28],band:[.38,.31,.26]}:LOOKS[h.look],m=B.m,stair=h.stop==='Kipling'&&h.look==='plain';let P=h.p.map(([e,n])=>[e-ox,-n-oz]);
  let area=0;P.forEach((a,i)=>{const b=P[(i+1)%P.length];area+=a[0]*b[1]-b[0]*a[1]});if(area>0)P.reverse();   // now the outside is on the same hand along every wall
  if(rhFront(B,h,ox,oz,Frame))return;
- const eave=h.eave??h.h,U=h.up&&P.map(([x,z])=>x*h.up[0]-z*h.up[1]),lo=U&&Math.min(...U),hi=U&&Math.max(...U),top=P.map((_,i)=>h.y+(U?eave+(h.h-eave)*(U[i]-lo)/(hi-lo):eave));
+ const eave=h.eave??h.h,U=h.stop!=='Long Branch'&&h.up&&P.map(([x,z])=>x*h.up[0]-z*h.up[1]),lo=U&&Math.min(...U),hi=U&&Math.max(...U),top=P.map((_,i)=>h.y+(U?eave+(h.h-eave)*(U[i]-lo)/(hi-lo):eave));
  const doors=(h.door??[]).map(([e,n])=>{let k=0,d=1e9;P.forEach((a,i)=>{const b=P[(i+1)%P.length],x=e-ox-a[0],z=-n-oz-a[1],dx=b[0]-a[0],dz=b[1]-a[1],t=Math.max(0,Math.min(1,(x*dx+z*dz)/(dx*dx+dz*dz))),q=Math.hypot(x-t*dx,z-t*dz);if(q<d&&Math.hypot(dx,dz)>3){d=q;k=i}});return k});
  // a pair of glass doors with a window beside them, a lamp, and the name straight on the wall over them
  const entry=(F,x,Z,l,y,head,roof)=>{const s=Math.max(2.1,Math.min(l-2.1,(x-F.ox)*F.ax+(Z-F.oz)*F.az)),q=(s0,s1,o,ya,yb,c,M=m)=>M.quad(F.P(s0,o,ya),F.P(s1,o,ya),F.P(s1,o,yb),F.P(s0,o,yb),c),bar=(c,yy,sw,sh)=>F.box(B.d,c,.06,yy,sw,sh,.08,STEEL);
@@ -46,9 +48,23 @@ export function house(B,h,ox,oz,named){
   const j=(i+1)%P.length,b=P[j],l=Math.hypot(b[0]-a[0],b[1]-a[1]);if(l<.05)return;
   const F=new Frame(b[0]-a[0],b[1]-a[1],a[0],a[1]),at=(s,o,y)=>F.P(s,o,y),y1=top[i],y2=top[j],T=s=>y1+(y2-y1)*s/l;
   const wall=(s0,s1,o,ya,yb,yc,yd,c,M=m)=>M.quad(at(s0,o,ya),at(s1,o,yb),at(s1,o,yc),at(s0,o,yd),c);
-  const z=h.y+(K.base??.35);wall(0,l,0,h.y-1.5,h.y-1.5,z,z,K.foot);wall(0,l,0,z,z,y2,y1,K.wall);
+  const z=h.y+(stair ? .58 : K.base??.35);wall(0,l,0,h.y-1.5,h.y-1.5,z,z,stair?[.22,.215,.20]:K.foot);
+  // Kipling's white stair enclosure. Leave the entrance on the platform
+  // end only. Estimated panel spacing, concrete sill and a metal drip edge.
+  if(stair){
+   const n=Math.max(l>1.2?2:1,Math.round(l/1.42)),w=l/n
+   wall(0,l,0,z,z,z+.055,z+.055,SLATE)
+   for(let k=0;k<n;k++){
+    const a=k*w,b=(k+1)*w,end=k+1===n?l:b-.045
+    wall(a,end,0,z+.055,z+.055,T(end),T(a),[.395,.415,.403])
+    if(end<b-1e-6)wall(end,b,0,z+.055,z+.055,T(b),T(end),[.15,.16,.155])
+   }
+  }else wall(0,l,0,z,z,y2,y1,K.wall);
   // the edge of the roof stands a little proud of the wall
-  const t=K.deep??(h.over?.18:.34);wall(-.1,l+.1,.14,y1-t,y2-t,y2+.1,y1+.1,K.band);m.quad(at(-.1,0,y1-t),at(l+.1,0,y2-t),at(l+.1,.14,y2-t),at(-.1,.14,y1-t),K.band);m.quad(at(-.1,.14,y1+.1),at(l+.1,.14,y2+.1),at(l+.1,-.2,y2+.1),at(-.1,-.2,y1+.1),K.roof);
+  const t=K.deep??(h.over?.18:.34);const lip=stair ? .06 : 0;
+  wall(-.1,l+.1,.14,y1-t,y2-t,y2+.1-lip,y1+.1-lip,stair?[.32,.335,.33]:K.band);
+  if(lip)wall(-.1,l+.1,.14,y1+.1-lip,y2+.1-lip,y2+.1,y1+.1,METAL);
+  m.quad(at(-.1,0,y1-t),at(l+.1,0,y2-t),at(l+.1,.14,y2-t),at(-.1,.14,y1-t),K.band);m.quad(at(-.1,.14,y1+.1),at(l+.1,.14,y2+.1),at(l+.1,-.2,y2+.1),at(-.1,-.2,y1+.1),K.roof);
   if(K.line)wall(-.1,l+.1,.16,y1-t-.02,y2-t-.02,y2-t+.09,y1-t+.09,K.line);
   if(K.ribs)for(let y=z+K.ribs;y<Math.min(y1,y2)-t;y+=K.ribs)wall(0,l,.012,y,y,y+.07,y+.07,K.wall.map(v=>v*.72));
   if(K.blank){if(doors.includes(i))for(const[e,n]of h.door)entry(F,e-ox,-n-oz,l,h.y,h.to??K.to,y1);return}
@@ -98,7 +114,19 @@ export function house(B,h,ox,oz,named){
   let a0=1e9,a1=-1e9,b0=1e9,b1=-1e9;for(const[x,z]of O){const a=x*F.ax+z*F.az,b=-x*F.az+z*F.ax;a0=Math.min(a0,a);a1=Math.max(a1,a);b0=Math.min(b0,b);b1=Math.max(b1,b)}
   if(b1-b0>a1-a0){F=new Frame(-F.az,F.ax);[a0,a1,b0,b1]=[b0,b1,-a1,-a0]}
   const w=h.out??.6;a0-=w;a1+=w;b0-=h.gable?.8:w;b1+=h.gable?.8:w;const y=h.y+eave+.1,r=h.y+h.h,c=(b0+b1)/2,e=(b1-b0)/2,up=(...q)=>{const[A,Z,C]=q,nx=(Z[2]-A[2])*(C[0]-A[0])-(Z[0]-A[0])*(C[2]-A[2]);m.quad(...(nx>0?q:q.reverse()),K.roof)};
-  const V=(a,b,Y)=>F.P(a,b,Y);up(V(a0,b0,y),V(a1,b0,y),V(a1-e,c,r),V(a0+e,c,r));up(V(a1,b1,y),V(a0,b1,y),V(a0+e,c,r),V(a1-e,c,r));up(V(a0,b0,y),V(a0,b1,y),V(a0+e,c,r-.001),V(a0+e,c,r));up(V(a1,b1,y),V(a1,b0,y),V(a1-e,c,r),V(a1-e,c,r-.001));
+  const V=(a,b,Y)=>F.P(a,b,Y)
+  if(h.stop==='Mimico'){
+    // The 2008 street view shows a pale gable inset into the white-edged
+    // flat roof. Estimate the setbacks, retaining the mapped footprint.
+    const l=a0+2.1,u=a1-2.1,d=e*.59
+    for(const side of [-1,1]){
+      up(V(l,c+side*d,y),V(u,c+side*d,y),V(u,c,r),V(l,c,r))
+      const a=side<0?l:u
+      m.quad(V(a,c+side*d,y),V(a,c-side*d,y),V(a,c-side*.012,r),V(a,c+side*.012,r),K.roof)
+    }
+  }else{
+  up(V(a0,b0,y),V(a1,b0,y),V(a1-e,c,r),V(a0+e,c,r));up(V(a1,b1,y),V(a0,b1,y),V(a0+e,c,r),V(a1-e,c,r));up(V(a0,b0,y),V(a0,b1,y),V(a0+e,c,r-.001),V(a0+e,c,r));up(V(a1,b1,y),V(a1,b0,y),V(a1-e,c,r),V(a1-e,c,r-.001));
+  }
   F.box(m,(a0+a1)/2,(b0+b1)/2,y-.07,a1-a0,.12,b1-b0,K.band)
   // gables on the long sides: a brick front with an arched window, and a small roof that runs back into the big one
   for(const[p,q]of h.gable??[]){const G0=[p[0]-ox,-p[1]-oz],G1=[q[0]-ox,-q[1]-oz],W=Math.hypot(G1[0]-G0[0],G1[1]-G0[1]),cx=(a0+a1)/2,cb=(b0+b1)/2,M=F.W(cx,cb),X=(G0[0]+G1[0])/2,Z=(G0[1]+G1[1])/2;
@@ -111,5 +139,30 @@ export function house(B,h,ox,oz,named){
    arch(1.55,h.y+1,h.y+3,o+.02,K.band);arch(1.2,h.y+1.1,h.y+3,o+.04,GLASS);
    for(const s of[-.4,.4])g.box(B.d,s,o+.05,h.y+2.6,.06,3,.05,DARK);for(const y of[1.9,3])g.box(B.d,0,o+.05,h.y+y,2.4,.06,.05,DARK)}}
  const o=P.map((q,i)=>m.v(q[0],top[i]+.08,q[1],0,1,0,K.roof));for(const[a,b,c]of THREE.ShapeUtils.triangulateShape(P.map(q=>new THREE.Vector2(q[0],-q[1])),[]))m.i.push(o[a],o[b],o[c]);
+ // Long Branch. The high entrance wing steps up from a separate low
+ // roof. Its pitch and clerestory spacing are estimated from the street.
+ if(h.stop==='Long Branch'){
+   const y=h.y+h.eave+.08
+   const wing=[10,11,0,1].map((i,k)=>[h.p[i][0]-ox,k===0||k===3?h.y+h.h:y+.23,-h.p[i][1]-oz])
+   let badge=false
+   const Q=wing.slice()
+   if((Q[1][0]-Q[0][0])*(Q[2][2]-Q[0][2])>(Q[2][0]-Q[0][0])*(Q[1][2]-Q[0][2]))Q.reverse()
+   m.quad(...Q,K.roof)
+   for(let i=0;i<4;i++){
+     const a=Q[i],b=Q[(i+1)%4],L=Math.hypot(b[0]-a[0],b[2]-a[2])
+     const F=new Frame(b[0]-a[0],b[2]-a[2],a[0],a[2])
+     const t=u=>a[1]+(b[1]-a[1])*u/L
+     const strip=(l,r,base,lip,c,v)=>m.quad(F.P(l,v,base??t(l)-.21),F.P(r,v,base??t(r)-.21),F.P(r,v,t(r)-lip),F.P(l,v,t(l)-lip),c)
+     strip(0,L,y,.15,K.wall,0)
+     strip(-.04,L+.04,null,0,K.band,.06)
+     if(Math.abs(a[1]-b[1])>1)for(let l=.42;l<L-1.27;l+=1.24){
+       if(Math.min(t(l),t(l+1.15))<y+.67)continue
+       const entry=a===wing[0]||b===wing[0]
+       if(entry&&Math.max(t(l),t(l+1.15))>h.y+5.65){
+         if(!badge&&Math.min(t(l),t(l+1.15))>h.y+5.65){badge=true;F.sign(B.signs,l+.575,.05,y+1.03,.88,.88,UV.badge,1)}
+       }else strip(l,l+1.15,y+.12,.26,GLASS,.025)
+     }
+   }
+ }
  eastFront(B,h,ox,oz,Frame);northWestFront(B,h,ox,oz,Frame);elmFront(B,h,ox,oz,Frame);kitFront(B,h,ox,oz,Frame);milFront(B,h,ox,oz,Frame);westFront(B,h,ox,oz,Frame);niagaraFront(B,h,ox,oz,Frame);
 }
